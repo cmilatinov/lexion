@@ -288,6 +288,12 @@ fn x86_elf_reports_unsupported_extern_calls() {
 fn run_executable_fixture(fixture: &str) -> Option<i32> {
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
+    use std::sync::Mutex;
+
+    // Writing an executable while another test thread forks lets the child
+    // inherit the open write descriptor, so exec fails with ETXTBSY. Hold one
+    // lock from write to spawn so no fork overlaps an open executable.
+    static WRITE_AND_SPAWN: Mutex<()> = Mutex::new(());
 
     let executable = compile_elf(fixture);
     let mut path = std::env::temp_dir();
@@ -296,16 +302,21 @@ fn run_executable_fixture(fixture: &str) -> Option<i32> {
         std::process::id(),
         fixture.replace(['/', '\\', '.'], "-")
     ));
-    std::fs::write(&path, executable.as_bytes()).expect("failed to write executable");
-    let mut permissions = std::fs::metadata(&path)
-        .expect("failed to stat executable")
-        .permissions();
-    permissions.set_mode(0o755);
-    std::fs::set_permissions(&path, permissions).expect("failed to chmod executable");
-
-    let status = Command::new(&path)
-        .status()
-        .expect("failed to run executable");
+    let mut child = {
+        let _guard = WRITE_AND_SPAWN
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        std::fs::write(&path, executable.as_bytes()).expect("failed to write executable");
+        let mut permissions = std::fs::metadata(&path)
+            .expect("failed to stat executable")
+            .permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&path, permissions).expect("failed to chmod executable");
+        Command::new(&path)
+            .spawn()
+            .expect("failed to run executable")
+    };
+    let status = child.wait().expect("failed to wait for executable");
     let _ = std::fs::remove_file(&path);
 
     status.code()
@@ -379,7 +390,7 @@ fn x86_elf_reference_call_executable_runs_on_linux_x86_64() {
 fn x86_elf_indexed_string_borrow_executable_runs_on_linux_x86_64() {
     assert_eq!(
         run_executable_fixture("backend/x86_indexed_string_borrow.lex"),
-        Some(b'b')
+        Some(i32::from(b'b'))
     );
 }
 
@@ -388,7 +399,7 @@ fn x86_elf_indexed_string_borrow_executable_runs_on_linux_x86_64() {
 fn x86_elf_string_index_executable_runs_on_linux_x86_64() {
     assert_eq!(
         run_executable_fixture("backend/x86_string_index.lex"),
-        Some(b'b')
+        Some(i32::from(b'b'))
     );
 }
 
