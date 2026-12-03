@@ -14,10 +14,15 @@ use generational_arena::Index;
 use iced_x86::code_asm::*;
 use iced_x86::{BlockEncoderOptions, IcedError, Register};
 use lexion_lib::miette::{NamedSource, SourceSpan};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 const STACK_ARG_SLOT_BYTES: usize = 8;
+const C_RUNTIME_MAIN: &str = "main";
+const CALL_REL32_OPCODE: u8 = 0xE8;
+const CALL_REL32_DISPLACEMENT_OFFSET: usize = 1;
+const CALL_REL32_DISPLACEMENT_ADDEND: i64 = -4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ShiftKind {
@@ -31,6 +36,28 @@ pub struct X86MachineCode {
     bytes: Vec<u8>,
     symbols: BTreeMap<String, usize>,
     data_offset: usize,
+    relocations: Vec<X86Relocation>,
+}
+
+/// How a relocation site is patched, named after its ELF x86-64 relocation type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum X86RelocationKind {
+    /// A 32-bit PC-relative call displacement (`R_X86_64_PLT32`).
+    Plt32,
+}
+
+/// A site in the machine code that refers to a symbol by name. The machine code
+/// already holds the resolved value for symbols it defines; object output
+/// replaces that value with a relocation the linker applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct X86Relocation {
+    /// Byte offset of the patched field from the start of the machine code.
+    pub offset: usize,
+    pub symbol: String,
+    pub kind: X86RelocationKind,
+    pub addend: i64,
+    /// Size in bytes of the patched field.
+    pub size: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -38,6 +65,7 @@ struct MachineFunctionContext<'a> {
     name: &'a str,
     return_register: Register,
     indirect_return_slot: Option<usize>,
+    zero_return: bool,
 }
 
 struct MachineLabels<'a> {
@@ -51,7 +79,13 @@ impl X86MachineCode {
             bytes,
             symbols,
             data_offset,
+            relocations: Vec::new(),
         }
+    }
+
+    pub fn with_relocations(mut self, relocations: Vec<X86Relocation>) -> Self {
+        self.relocations = relocations;
+        self
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -65,11 +99,18 @@ impl X86MachineCode {
     pub fn data_offset(&self) -> usize {
         self.data_offset
     }
+
+    /// Every call site to a named function, in code order.
+    pub fn relocations(&self) -> &[X86Relocation] {
+        self.relocations.as_slice()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct X86MachineCodeOptions {
     pub base_address: u64,
+    /// `main` is called by the C runtime, so a unit-returning `main` returns 0.
+    pub c_runtime_main: bool,
 }
 
 pub struct CodeGeneratorX86Machine<'a> {
@@ -77,6 +118,8 @@ pub struct CodeGeneratorX86Machine<'a> {
     types: &'a TypeCollection,
     symbols: &'a SymbolTableGraph,
     target: X86Target,
+    /// Assembler instruction index and callee of each direct call.
+    call_sites: RefCell<Vec<(usize, String)>>,
 }
 
 impl<'a> CodeGeneratorX86Machine<'a> {
@@ -89,7 +132,13 @@ impl<'a> CodeGeneratorX86Machine<'a> {
             .map(|literal| (literal.clone(), assembler.create_label()))
             .collect::<HashMap<_, _>>();
         for range in &self.cfg.functions {
-            self.emit_function(&mut assembler, &mut labels, &literal_labels, *range)?;
+            self.emit_function(
+                &mut assembler,
+                &mut labels,
+                &literal_labels,
+                *range,
+                options,
+            )?;
         }
         let data_offset = assembler
             .assemble_options(options.base_address, BlockEncoderOptions::NONE)?
@@ -113,11 +162,38 @@ impl<'a> CodeGeneratorX86Machine<'a> {
             BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS,
         )?;
         let symbols = self.symbol_offsets(&labels, &result, options.base_address)?;
-        Ok(X86MachineCode::new(
-            result.inner.code_buffer,
-            symbols,
-            data_offset,
-        ))
+        let relocations = self.call_relocations(&result);
+        Ok(
+            X86MachineCode::new(result.inner.code_buffer, symbols, data_offset)
+                .with_relocations(relocations),
+        )
+    }
+
+    fn call_relocations(&self, result: &CodeAssemblerResult) -> Vec<X86Relocation> {
+        let offsets = &result.inner.new_instruction_offsets;
+        let code = &result.inner.code_buffer;
+        self.call_sites
+            .borrow()
+            .iter()
+            .map(|(index, symbol)| {
+                // Direct calls target a label in the same block, so the block
+                // encoder always keeps them as `call rel32`.
+                let offset = offsets
+                    .get(*index)
+                    .copied()
+                    .filter(|offset| *offset != u32::MAX)
+                    .map(|offset| offset as usize)
+                    .filter(|offset| code.get(*offset) == Some(&CALL_REL32_OPCODE))
+                    .expect("direct call should be encoded as `call rel32`");
+                X86Relocation {
+                    offset: offset + CALL_REL32_DISPLACEMENT_OFFSET,
+                    symbol: symbol.clone(),
+                    kind: X86RelocationKind::Plt32,
+                    addend: CALL_REL32_DISPLACEMENT_ADDEND,
+                    size: 4,
+                }
+            })
+            .collect()
     }
 
     fn create_labels(&self, assembler: &mut CodeAssembler) -> HashMap<String, CodeLabel> {
@@ -151,6 +227,7 @@ impl<'a> CodeGeneratorX86Machine<'a> {
         labels: &mut HashMap<String, CodeLabel>,
         literal_labels: &HashMap<Vec<u8>, CodeLabel>,
         range: FunctionRange,
+        options: X86MachineCodeOptions,
     ) -> Result<(), IcedError> {
         let function = self.cfg[range.start].label.as_str();
         let slots = self.stack_slots(range);
@@ -170,6 +247,9 @@ impl<'a> CodeGeneratorX86Machine<'a> {
             name: function,
             return_register,
             indirect_return_slot,
+            zero_return: options.c_runtime_main
+                && function == C_RUNTIME_MAIN
+                && self.function_returns_unit(function),
         };
         self.set_block_label(assembler, labels, self.cfg[range.start].label.as_str())?;
         assembler.push(rbp)?;
@@ -208,6 +288,9 @@ impl<'a> CodeGeneratorX86Machine<'a> {
         }
 
         if !emitted_return {
+            if context.zero_return {
+                assembler.xor(eax, eax)?;
+            }
             emit_epilogue(assembler)?;
         }
         Ok(())
@@ -368,6 +451,9 @@ impl<'a> CodeGeneratorX86Machine<'a> {
                             asm_register32(context.return_register),
                         )?;
                     }
+                }
+                if context.zero_return {
+                    assembler.xor(eax, eax)?;
                 }
                 emit_epilogue(assembler)?;
                 Ok(true)
@@ -743,7 +829,12 @@ impl<'a> CodeGeneratorX86Machine<'a> {
             }
         }
         match &inst.target {
-            FunctionCallTarget::Direct(name) => assembler.call(label_name(labels.blocks, name))?,
+            FunctionCallTarget::Direct(name) => {
+                self.call_sites
+                    .borrow_mut()
+                    .push((assembler.instructions().len(), name.clone()));
+                assembler.call(label_name(labels.blocks, name))?
+            }
             FunctionCallTarget::Indirect(target) => {
                 load_function_operand(assembler, labels.blocks, slots, target, rax)?;
                 assembler.call(rax)?;
@@ -2443,6 +2534,15 @@ impl<'a> CodeGeneratorX86Machine<'a> {
             .and_then(outgoing_register)
     }
 
+    fn function_returns_unit(&self, function: &str) -> bool {
+        self.function_signature(function).is_some_and(|signature| {
+            matches!(
+                self.types.get(self.types.canonicalize(signature.return_type)),
+                Some(Type::TupleType(tuple)) if tuple.types.is_empty()
+            )
+        })
+    }
+
     fn function_returns_function(&self, function: &str) -> bool {
         self.function_signature(function)
             .is_some_and(|signature| self.type_is_function(signature.return_type))
@@ -2506,6 +2606,7 @@ impl<'a> PipelineStage for CodeGeneratorX86Machine<'a> {
             types,
             symbols,
             target: X86Target::default(),
+            call_sites: RefCell::new(Vec::new()),
         }
     }
 

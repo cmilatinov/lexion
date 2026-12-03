@@ -17,7 +17,7 @@ const PROGRAM_HEADER_SIZE: usize = 56;
 const LOADABLE_SEGMENT_ALIGN: u64 = 0x1000;
 const DEFAULT_IMAGE_BASE: u64 = 0x400000;
 const DEFAULT_TEXT_OFFSET: u64 = 0x1000;
-const ENTRY_SYMBOL: &str = "main";
+pub(super) const ENTRY_SYMBOL: &str = "main";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct X86ElfExecutable {
@@ -107,6 +107,7 @@ impl<'a> CodeGeneratorX86Elf<'a> {
             diag,
             X86MachineCodeOptions {
                 base_address: code_base,
+                ..X86MachineCodeOptions::default()
             },
         )?;
         let Some(main_offset) = code.symbols().get(ENTRY_SYMBOL) else {
@@ -149,6 +150,48 @@ impl<'a> CodeGeneratorX86Elf<'a> {
     }
 
     fn validate_supported(&self, diag: &mut dyn DiagnosticConsumer) -> bool {
+        ElfOutputSupport {
+            cfg: self.cfg,
+            types: self.types,
+            symbols: self.symbols,
+            output: "x86 ELF executable output",
+        }
+        .validate(diag)
+    }
+}
+
+impl<'a> PipelineStage for CodeGeneratorX86Elf<'a> {
+    type Input = (
+        &'a ControlFlowGraph,
+        &'a TypeCollection,
+        &'a SymbolTableGraph,
+    );
+    type Options = X86ElfOptions;
+    type Output = X86ElfExecutable;
+
+    fn new((cfg, types, symbols): Self::Input) -> Self {
+        Self {
+            cfg,
+            types,
+            symbols,
+        }
+    }
+
+    fn exec(self, diag: &mut dyn DiagnosticConsumer, opts: Self::Options) -> Option<Self::Output> {
+        self.emit(diag, opts)
+    }
+}
+
+/// Backend support checks shared by every ELF output kind.
+pub(super) struct ElfOutputSupport<'a> {
+    pub(super) cfg: &'a ControlFlowGraph,
+    pub(super) types: &'a TypeCollection,
+    pub(super) symbols: &'a SymbolTableGraph,
+    pub(super) output: &'static str,
+}
+
+impl ElfOutputSupport<'_> {
+    pub(super) fn validate(&self, diag: &mut dyn DiagnosticConsumer) -> bool {
         let mut valid = true;
         if let Some(message) = self.unsupported_entry_point_return_message() {
             valid = false;
@@ -186,7 +229,8 @@ impl<'a> CodeGeneratorX86Elf<'a> {
         };
         (!supported).then(|| {
             format!(
-                "x86 ELF executable output requires `{ENTRY_SYMBOL}` to return an integer scalar or unit, found {}",
+                "{} requires `{ENTRY_SYMBOL}` to return an integer scalar or unit, found {}",
+                self.output,
                 self.types.to_string_index(return_type)
             )
         })
@@ -195,8 +239,8 @@ impl<'a> CodeGeneratorX86Elf<'a> {
     fn unsupported_message(&self, instruction: &Instruction) -> Option<String> {
         match instruction {
             Instruction::Extern(inst) => Some(format!(
-                "x86 ELF executable output does not support extern declarations yet: {}",
-                inst.label
+                "{} does not support extern declarations yet: {}",
+                self.output, inst.label
             )),
             Instruction::FunctionCall(inst) => self.unsupported_extern_call_message(inst),
             _ => None,
@@ -209,7 +253,8 @@ impl<'a> CodeGeneratorX86Elf<'a> {
             .filter(|function| self.is_extern_function(function))
             .map(|function| {
             format!(
-                "x86 ELF executable output does not support calls to extern functions until relocations are implemented: {function}"
+                "{} does not support calls to extern functions until relocations are implemented: {function}",
+                self.output
             )
         })
     }
@@ -223,28 +268,6 @@ impl<'a> CodeGeneratorX86Elf<'a> {
                 )
             })
         })
-    }
-}
-
-impl<'a> PipelineStage for CodeGeneratorX86Elf<'a> {
-    type Input = (
-        &'a ControlFlowGraph,
-        &'a TypeCollection,
-        &'a SymbolTableGraph,
-    );
-    type Options = X86ElfOptions;
-    type Output = X86ElfExecutable;
-
-    fn new((cfg, types, symbols): Self::Input) -> Self {
-        Self {
-            cfg,
-            types,
-            symbols,
-        }
-    }
-
-    fn exec(self, diag: &mut dyn DiagnosticConsumer, opts: Self::Options) -> Option<Self::Output> {
-        self.emit(diag, opts)
     }
 }
 
@@ -307,19 +330,19 @@ fn write_program_header(bytes: &mut Vec<u8>, options: X86ElfOptions, file_size: 
     debug_assert_eq!(bytes.len(), ELF_HEADER_SIZE + PROGRAM_HEADER_SIZE);
 }
 
-fn push_u16(bytes: &mut Vec<u8>, value: u16) {
+pub(super) fn push_u16(bytes: &mut Vec<u8>, value: u16) {
     bytes.extend_from_slice(&value.to_le_bytes());
 }
 
-fn push_u32(bytes: &mut Vec<u8>, value: u32) {
+pub(super) fn push_u32(bytes: &mut Vec<u8>, value: u32) {
     bytes.extend_from_slice(&value.to_le_bytes());
 }
 
-fn push_u64(bytes: &mut Vec<u8>, value: u64) {
+pub(super) fn push_u64(bytes: &mut Vec<u8>, value: u64) {
     bytes.extend_from_slice(&value.to_le_bytes());
 }
 
-fn elf_error(message: String) -> LexionDiagnosticError {
+pub(super) fn elf_error(message: String) -> LexionDiagnosticError {
     LexionDiagnosticError {
         src: NamedSource::new("<x86 elf>", Arc::new(String::new())),
         span: SourceSpan::from(0),

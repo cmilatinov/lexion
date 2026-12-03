@@ -1,0 +1,31 @@
+---
+source: lexion_lang/tests/x86_object.rs
+expression: disassemble_text(&object)
+snapshot_kind: text
+---
+00000000: push rbp
+00000001: mov rbp,rsp
+00000004: sub rsp,10h
+00000008: mov [rbp-0Ch],edi
+0000000B: mov eax,[rbp-0Ch]
+0000000E: imul eax,6
+00000011: mov [rbp-4],eax
+00000014: mov eax,[rbp-4]
+00000017: add eax,1
+0000001C: mov [rbp-8],eax
+0000001F: mov eax,[rbp-8]
+00000022: mov rsp,rbp
+00000025: pop rbp
+00000026: ret
+00000027: push rbp
+00000028: mov rbp,rsp
+0000002B: sub rsp,10h
+0000002F: mov edi,7
+00000034: call 0000000000000039h
+00000039: mov [rbp-4],eax
+0000003C: mov eax,[rbp-4]
+0000003F: mov [rbp-8],eax
+00000042: xor eax,eax
+00000044: mov rsp,rbp
+00000047: pop rbp
+00000048: ret

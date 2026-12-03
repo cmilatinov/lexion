@@ -1,0 +1,10 @@
+---
+source: lexion_lang/tests/run_fixtures.rs
+expression: run_fixture_report(path)
+input_file: lexion_lang/tests/fixtures/run/multi_function_exit_code.lex
+snapshot_kind: text
+---
+exit code: 42
+--- stdout ---
+
+--- stderr ---

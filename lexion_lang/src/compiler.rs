@@ -10,8 +10,8 @@ use crate::generators::tac::{
 };
 use crate::generators::x86::{
     AbiRegisterAllocator, AssignedLivenessInterval, Bitness, CMemoryLayoutBuilder,
-    CodeGeneratorX86, CodeGeneratorX86Elf, X86Assembly, X86ElfExecutable, X86ElfOptions,
-    X86EmitOptions, X86Target,
+    CodeGeneratorX86, CodeGeneratorX86Elf, CodeGeneratorX86Object, X86Assembly, X86ElfExecutable,
+    X86ElfObject, X86ElfOptions, X86EmitOptions, X86Target,
 };
 use crate::parser::ParserLexion;
 use crate::pipeline::PipelineStage;
@@ -55,18 +55,21 @@ pub enum EmitTarget {
     Check,
     X86Assembly,
     X86Elf64,
+    X86Object,
 }
 
 pub struct LexionCompilerOutput {
     pub diagnostics: LexionDiagnosticList,
     pub assembly: Option<X86Assembly>,
     pub executable: Option<X86ElfExecutable>,
+    pub object: Option<X86ElfObject>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EmitOutputError {
-    X86AssemblyFailed,
-    X86Elf64Failed,
+#[derive(Default)]
+struct EmittedOutput {
+    assembly: Option<X86Assembly>,
+    executable: Option<X86ElfExecutable>,
+    object: Option<X86ElfObject>,
 }
 
 struct EmitOutputInput<'a> {
@@ -133,7 +136,7 @@ impl LexionCompiler {
             return Err(diagnostics);
         };
 
-        let (assembly, executable) = match self.emit_output(
+        let Some(emitted) = self.emit_output(
             &mut diagnostics,
             EmitOutputInput {
                 cfg: &cfg,
@@ -143,17 +146,15 @@ impl LexionCompiler {
                 source_text: source_text.as_ref(),
                 source: &source,
             },
-        ) {
-            Ok(output) => output,
-            Err(EmitOutputError::X86AssemblyFailed | EmitOutputError::X86Elf64Failed) => {
-                return Err(diagnostics);
-            }
+        ) else {
+            return Err(diagnostics);
         };
 
         Ok(LexionCompilerOutput {
             diagnostics,
-            assembly,
-            executable,
+            assembly: emitted.assembly,
+            executable: emitted.executable,
+            object: emitted.object,
         })
     }
 }
@@ -354,9 +355,9 @@ impl LexionCompiler {
         &self,
         diagnostics: &mut LexionDiagnosticList,
         input: EmitOutputInput<'_>,
-    ) -> Result<(Option<X86Assembly>, Option<X86ElfExecutable>), EmitOutputError> {
+    ) -> Option<EmittedOutput> {
         match self.options.emit {
-            EmitTarget::Check => Ok((None, None)),
+            EmitTarget::Check => Some(EmittedOutput::default()),
             EmitTarget::X86Assembly => {
                 CodeGeneratorX86::new((input.cfg, input.types, input.symbols))
                     .with_allocations(input.allocations)
@@ -368,14 +369,26 @@ impl LexionCompiler {
                             diagnostic_source: Some(input.source),
                         },
                     )
-                    .map(|assembly| (Some(assembly), None))
-                    .ok_or(EmitOutputError::X86AssemblyFailed)
+                    .map(|assembly| EmittedOutput {
+                        assembly: Some(assembly),
+                        ..EmittedOutput::default()
+                    })
             }
             EmitTarget::X86Elf64 => {
                 CodeGeneratorX86Elf::new((input.cfg, input.types, input.symbols))
                     .exec(diagnostics, X86ElfOptions::default())
-                    .map(|executable| (None, Some(executable)))
-                    .ok_or(EmitOutputError::X86Elf64Failed)
+                    .map(|executable| EmittedOutput {
+                        executable: Some(executable),
+                        ..EmittedOutput::default()
+                    })
+            }
+            EmitTarget::X86Object => {
+                CodeGeneratorX86Object::new((input.cfg, input.types, input.symbols))
+                    .exec(diagnostics, ())
+                    .map(|object| EmittedOutput {
+                        object: Some(object),
+                        ..EmittedOutput::default()
+                    })
             }
         }
     }
