@@ -6,6 +6,7 @@ use crate::generators::tac::instructions::{
     FunctionCallTarget, FunctionRange, Instruction, Operand, Place,
 };
 use crate::generators::x86::calling_convention::{CallingConvention, Location};
+use crate::generators::x86::float_cast::{float_integer_cast, FloatIntegerCast};
 use crate::generators::x86::{Bitness, SizeAlign, X86Target};
 use crate::operators;
 use crate::pipeline::PipelineStage;
@@ -401,6 +402,9 @@ impl<'a> CodeGeneratorX86Machine<'a> {
         function: &str,
         inst: &AssignmentInstruction,
     ) -> Result<(), IcedError> {
+        if let Some(cast) = self.float_integer_cast(function, inst) {
+            return emit_float_integer_cast(assembler, slots, inst, cast);
+        }
         if self.assignment_uses_f32(function, inst) {
             return self.emit_float_assignment(assembler, slots, inst);
         }
@@ -522,6 +526,19 @@ impl<'a> CodeGeneratorX86Machine<'a> {
                 unreachable!("unsupported f32 assignment operators are diagnosed before emission")
             }
         }
+    }
+
+    fn float_integer_cast(
+        &self,
+        function: &str,
+        inst: &AssignmentInstruction,
+    ) -> Option<FloatIntegerCast> {
+        if inst.left.is_some() || inst.operator != operators::TYPE_CAST {
+            return None;
+        }
+        let source = self.operand_type(function, &inst.right)?;
+        let target = self.operand_type(function, &inst.target)?;
+        float_integer_cast(self.types, source, target)
     }
 
     fn cast_target_is_bool(&self, function: &str, inst: &AssignmentInstruction) -> bool {
@@ -2379,8 +2396,9 @@ impl<'a> CodeGeneratorX86Machine<'a> {
                 "x86 machine-code backend does not support casts to unknown values yet",
             ));
         };
-        if is_integer_bool_scalar(self.types, source_ty)
-            && is_integer_bool_scalar(self.types, target_ty)
+        if (is_integer_bool_scalar(self.types, source_ty)
+            && is_integer_bool_scalar(self.types, target_ty))
+            || float_integer_cast(self.types, source_ty, target_ty).is_some()
         {
             None
         } else {
@@ -2566,6 +2584,41 @@ fn load_float_operand(
         Operand::Placeholder => assembler.xorps(register, register),
         Operand::Literal(_) | Operand::Label(_) => {
             unreachable!("f32 values must be literals, variables, or temporaries")
+        }
+    }
+}
+
+/// Lowers `i32`/`u32` <-> `f32` casts through SSE scalar conversions.
+///
+/// `u32` values use the 64-bit forms: a 32-bit `mov` zero-extends into `rax`
+/// before `cvtsi2ss`, and `cvttss2si` writes a 64-bit result whose low half
+/// holds the truncated `u32`.
+fn emit_float_integer_cast(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+    cast: FloatIntegerCast,
+) -> Result<(), IcedError> {
+    match cast {
+        FloatIntegerCast::I32ToF32 => {
+            load_operand(assembler, slots, &inst.right, eax)?;
+            assembler.cvtsi2ss(xmm0, eax)?;
+            store_float_operand(assembler, slots, &inst.target, xmm0)
+        }
+        FloatIntegerCast::U32ToF32 => {
+            load_operand(assembler, slots, &inst.right, eax)?;
+            assembler.cvtsi2ss(xmm0, rax)?;
+            store_float_operand(assembler, slots, &inst.target, xmm0)
+        }
+        FloatIntegerCast::F32ToI32 => {
+            load_float_operand(assembler, slots, &inst.right, xmm0)?;
+            assembler.cvttss2si(eax, xmm0)?;
+            store_operand(assembler, slots, &inst.target, eax)
+        }
+        FloatIntegerCast::F32ToU32 => {
+            load_float_operand(assembler, slots, &inst.right, xmm0)?;
+            assembler.cvttss2si(rax, xmm0)?;
+            store_operand(assembler, slots, &inst.target, eax)
         }
     }
 }

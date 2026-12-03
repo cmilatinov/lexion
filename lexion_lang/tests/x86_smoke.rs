@@ -295,8 +295,15 @@ fn x86_smoke_aggregate_member_values() {
 }
 
 #[test]
-fn x86_reports_unsupported_float_casts() {
-    insta::assert_snapshot!(compile_x86_error("backend/x86_unsupported_float_cast.lex").join("\n"));
+fn x86_smoke_float_integer_casts() {
+    insta::assert_snapshot!(compile_x86("backend/x86_float_casts.lex"));
+}
+
+#[test]
+fn x86_reports_unsupported_float_bool_casts() {
+    insta::assert_snapshot!(
+        compile_x86_error("backend/x86_unsupported_float_bool_cast.lex").join("\n")
+    );
 }
 
 #[test]

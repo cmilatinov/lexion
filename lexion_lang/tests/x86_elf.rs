@@ -378,6 +378,45 @@ fn x86_elf_f32_function_call_executable_runs_on_linux_x86_64() {
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
+fn x86_elf_float_integer_casts_run_on_linux_x86_64() {
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_casts.lex"),
+        Some(9)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_truncates_positive_values_toward_zero() {
+    // 7.9 -> 7 and 2.75 -> 2; rounding to nearest would give 11.
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_truncate_positive.lex"),
+        Some(9)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_truncates_negative_values_toward_zero() {
+    // -7.9 -> -7 and -12.5 -> -12; flooring would give 9, rounding to nearest 10.
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_truncate_negative.lex"),
+        Some(11)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_converts_u32_above_i32_max() {
+    // 3_000_000_000 must widen to a positive f32 and narrow back exactly.
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_unsigned.lex"),
+        Some(42)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
 fn x86_elf_reference_call_executable_runs_on_linux_x86_64() {
     assert_eq!(
         run_executable_fixture("backend/x86_reference_call.lex"),

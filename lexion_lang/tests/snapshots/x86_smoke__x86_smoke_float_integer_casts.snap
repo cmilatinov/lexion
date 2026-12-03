@@ -1,0 +1,70 @@
+---
+source: lexion_lang/tests/x86_smoke.rs
+expression: "compile_x86(\"backend/x86_float_casts.lex\")"
+snapshot_kind: text
+---
+.intel_syntax noprefix
+.text
+.global main
+main:
+# fn main() -> i32 {
+  push rbp
+  mov rbp, rsp
+  sub rsp, 32
+#     let signed: i32 = -3;
+  mov eax, 3
+  neg eax
+  mov edi, eax
+#     let unsigned = (-1294967296) as u32;
+  mov eax, 1294967296
+  neg eax
+  mov esi, eax
+  mov eax, esi
+#     let from_signed = signed as f32;
+  cvtsi2ss xmm0, edi
+  movss DWORD PTR [rbp-12], xmm0
+  movss xmm0, DWORD PTR [rbp-12]
+  movss DWORD PTR [rbp-20], xmm0
+#     let from_unsigned = unsigned as f32;
+  mov eax, eax
+  cvtsi2ss xmm0, rax
+  movss DWORD PTR [rbp-16], xmm0
+  movss xmm0, DWORD PTR [rbp-16]
+  movss DWORD PTR [rbp-24], xmm0
+#     let to_signed = from_signed as i32;
+  cvttss2si edi, DWORD PTR [rbp-20]
+  mov esi, edi
+#     let to_unsigned = from_unsigned as u32;
+  cvttss2si rdi, DWORD PTR [rbp-24]
+  mov edx, edi
+#     let literal = 2.75 as i32;
+  mov edi, 0x40300000
+  movd xmm0, edi
+  cvttss2si edi, xmm0
+  mov ecx, edi
+#     let exact = to_unsigned == unsigned;
+  mov edi, edx
+  cmp edi, eax
+  sete dil
+  movzx edi, dil
+  mov eax, edi
+#     let result = if exact { to_signed + literal + 10 } else { 0 };
+  cmp eax, 0
+  je $celse_1
+$cthen_1:
+  mov eax, esi
+  add eax, ecx
+  mov edi, eax
+  add edi, 10
+  mov eax, edi
+  mov DWORD PTR [rbp-8], eax
+  jmp $cend_1
+$celse_1:
+  mov eax, 0
+  mov DWORD PTR [rbp-8], eax
+$cend_1:
+  mov eax, DWORD PTR [rbp-8]
+#     return result;
+  add rsp, 32
+  pop rbp
+  ret

@@ -8,6 +8,7 @@ use crate::generators::tac::instructions::{
     StoreInstruction,
 };
 use crate::generators::x86::calling_convention::{CallingConvention, Location};
+use crate::generators::x86::float_cast::{float_integer_cast, FloatIntegerCast};
 use crate::generators::x86::{
     AbiLocationRole, AssignedLivenessInterval, Bitness, SizeAlign, StackOffset, X86Target,
 };
@@ -1346,8 +1347,9 @@ impl<'a> CodeGeneratorX86<'a> {
                 "x86 backend does not support casts to unknown values yet",
             ));
         };
-        if is_integer_bool_scalar(self.types, source_ty)
-            && is_integer_bool_scalar(self.types, target_ty)
+        if (is_integer_bool_scalar(self.types, source_ty)
+            && is_integer_bool_scalar(self.types, target_ty))
+            || float_integer_cast(self.types, source_ty, target_ty).is_some()
         {
             None
         } else {
@@ -1701,6 +1703,10 @@ impl<'a> CodeGeneratorX86<'a> {
         location: CodeLocation,
         inst: &AssignmentInstruction,
     ) {
+        if let Some(cast) = self.float_integer_cast(function, inst) {
+            emit_float_integer_cast(lines, frame, location, inst, cast);
+            return;
+        }
         if self.assignment_uses_f32(function, inst) {
             self.emit_float_assignment(lines, frame, location, inst);
             return;
@@ -1925,6 +1931,19 @@ impl<'a> CodeGeneratorX86<'a> {
                 unreachable!("unsupported f32 assignment operators are diagnosed before emission")
             }
         }
+    }
+
+    fn float_integer_cast(
+        &self,
+        function: &str,
+        inst: &AssignmentInstruction,
+    ) -> Option<FloatIntegerCast> {
+        if inst.left.is_some() || inst.operator != operators::TYPE_CAST {
+            return None;
+        }
+        let source = self.operand_type(function, &inst.right)?;
+        let target = self.operand_type(function, &inst.target)?;
+        float_integer_cast(self.types, source, target)
     }
 
     fn cast_target_is_bool(&self, function: &str, inst: &AssignmentInstruction) -> bool {
@@ -3312,6 +3331,93 @@ fn store_operand(
         Register::RAX,
         MoveWidth::Bits32,
     );
+}
+
+/// Lowers `i32`/`u32` <-> `f32` casts through SSE scalar conversions.
+///
+/// Integer sources convert from their allocated register, or from `rax`
+/// (preserved when live) otherwise. `u32` sources are zero-extended with a
+/// 32-bit `mov` and converted with the 64-bit `cvtsi2ss` form; `f32 -> u32`
+/// uses the 64-bit `cvttss2si` form and keeps the low 32 bits.
+fn emit_float_integer_cast(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+    cast: FloatIntegerCast,
+) {
+    match cast {
+        FloatIntegerCast::I32ToF32 | FloatIntegerCast::U32ToF32 => {
+            let float_register = operand_register(frame, location, &inst.target)
+                .filter(|register| is_xmm_register(*register))
+                .unwrap_or(Register::XMM0);
+            let source_register = operand_register(frame, location, &inst.right)
+                .filter(|register| !is_xmm_register(*register));
+            let (integer_register, preserved_rax) = match source_register {
+                Some(register) => (register, false),
+                None => (
+                    Register::RAX,
+                    preserve_register(lines, frame, location, Register::RAX),
+                ),
+            };
+            load_operand(lines, frame, location, &inst.right, integer_register);
+            if cast == FloatIntegerCast::U32ToF32 {
+                if source_register.is_some() {
+                    lines.push(format!(
+                        "  mov {0}, {0}",
+                        register_name_32(integer_register)
+                    ));
+                }
+                lines.push(format!(
+                    "  cvtsi2ss {}, {}",
+                    register_name(float_register),
+                    register_name(integer_register)
+                ));
+            } else {
+                lines.push(format!(
+                    "  cvtsi2ss {}, {}",
+                    register_name(float_register),
+                    register_name_32(integer_register)
+                ));
+            }
+            restore_register(lines, Register::RAX, preserved_rax);
+            store_float_operand(lines, frame, location, &inst.target, float_register);
+        }
+        FloatIntegerCast::F32ToI32 | FloatIntegerCast::F32ToU32 => {
+            let target_register = operand_register(frame, location, &inst.target)
+                .filter(|register| !is_xmm_register(*register));
+            let (integer_register, preserved_rax) = match target_register {
+                Some(register) => (register, false),
+                None => (
+                    Register::RAX,
+                    preserve_register(lines, frame, location, Register::RAX),
+                ),
+            };
+            let source = match &inst.right {
+                Operand::Literal(Lit::Float(value)) => {
+                    lines.push(format!(
+                        "  mov {}, {}",
+                        register_name_32(integer_register),
+                        float_literal_bits(*value)
+                    ));
+                    lines.push(format!(
+                        "  movd xmm0, {}",
+                        register_name_32(integer_register)
+                    ));
+                    String::from("xmm0")
+                }
+                operand => float_operand_value(lines, frame, location, operand, Register::XMM0),
+            };
+            let destination = if cast == FloatIntegerCast::F32ToU32 {
+                register_name(integer_register)
+            } else {
+                register_name_32(integer_register)
+            };
+            lines.push(format!("  cvttss2si {destination}, {source}"));
+            store_operand(lines, frame, location, &inst.target, integer_register);
+            restore_register(lines, Register::RAX, preserved_rax);
+        }
+    }
 }
 
 fn store_float_operand(

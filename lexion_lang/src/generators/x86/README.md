@@ -13,6 +13,7 @@ registers in instruction selection.
 - Integer comparisons and equality producing boolean results.
 - Boolean literals and simple boolean values.
 - `f32` literals, copies, unary negation, arithmetic, and comparisons lowered with scalar SSE instructions.
+- `as` casts between `f32` and `i32`/`u32` lowered with `cvtsi2ss` and `cvttss2si` (truncating toward zero); `u32` casts use the 64-bit forms. Casts between `f32` and `bool` or `char` remain diagnostics.
 - System V `f32` parameters, register arguments, and returns lowered through XMM0-XMM7; later arguments use stack slots.
 - Thin scalar references, including local borrow/dereference and System V parameters and returns.
 - Function prologue, epilogue, return values, and local stack slots.

@@ -1,0 +1,13 @@
+---
+source: lexion_lang/tests/x86_smoke.rs
+expression: "compile_x86_error(\"backend/x86_unsupported_float_bool_cast.lex\").join(\"\\n\")"
+snapshot_kind: text
+---
+  x x86 backend does not support casts from `f32` to `bool` yet
+   ,-[tests/fixtures/backend/x86_unsupported_float_bool_cast.lex:3:16]
+ 2 |     let value: f32 = 1.5;
+ 3 |     let flag = value as bool;
+   :                ^^^^^^|^^^^^^
+   :                      `-- here
+ 4 |     return 0;
+   `----
