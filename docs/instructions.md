@@ -49,6 +49,7 @@ These are the default operating instructions for work in `lexion`.
 - Run `cargo fmt --all -- --check` for Rust changes, or `cargo fmt --all` when preparing a commit.
 - Before committing, run `cargo clippy --workspace --all-targets -- -D warnings` for Rust, parser, compiler, grammar, or test changes and fix all warnings.
 - Run `cargo test` for broad parser/compiler changes.
+- Run `wsl.exe -e bash scripts/wsl-test.sh` from Windows to include the Linux-gated execution tests; see `docs/testing.md`.
 - Run focused package tests when the scope is narrow:
   - `cargo test -p lexion_lib`
   - `cargo test -p lexion_parsers`

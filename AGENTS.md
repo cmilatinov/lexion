@@ -9,6 +9,7 @@ Use the steering files in this repository as standing project instructions:
 - [docs/conventions.md](docs/conventions.md) - Rust coding conventions, diagnostics, parser grammar style, and validation tools.
 - [docs/parsers.md](docs/parsers.md) - parser concepts, algorithms, grammar workflow, conflicts, and project mapping.
 - [docs/compilers.md](docs/compilers.md) - compiler stages, AST production, semantic validation, IR, CFG, liveness, and backend notes.
+- [docs/testing.md](docs/testing.md) - running the full test suite on Linux through WSL, its prerequisites, and CI.
 
 When making repository changes, follow the branch, commit, and pull request rules in `docs/instructions.md`. Commit titles must start with exactly one of `refactor:`, `feat:`, `fix:`, `perf:`, `chore:`, or `docs:`.
 
