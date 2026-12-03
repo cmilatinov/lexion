@@ -17,11 +17,9 @@ main:
   setl al
   movzx eax, al
   mov edi, eax
-#     let same = less == true;
+#     let same = less && true;
   mov eax, edi
-  cmp eax, 1
-  sete al
-  movzx eax, al
+  and eax, 1
   mov DWORD PTR [rbp-8], eax
   mov eax, DWORD PTR [rbp-8]
 #     return same;

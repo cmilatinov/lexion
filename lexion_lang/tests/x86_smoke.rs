@@ -27,6 +27,11 @@ fn compile_x86(fixture: &str) -> String {
     TypeChecker::new((source.clone(), &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, intervals) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -60,6 +65,11 @@ fn compile_x86_with_registers(fixture: &str, registers: Vec<Register>) -> String
     TypeChecker::new((source.clone(), &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, intervals) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -93,6 +103,11 @@ fn compile_x86_error(fixture: &str) -> Vec<String> {
     TypeChecker::new((source.clone(), &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, intervals) = CodeGeneratorTac::new((&ast, &mut symbols, &types))

@@ -69,12 +69,13 @@ main:
   mov DWORD PTR [rbp-32], eax
   mov eax, DWORD PTR [rbp-24+4]
   mov DWORD PTR [rbp-32+4], eax
-#     return adjusted.value + adjusted.flag;
+#     return adjusted.value + (adjusted.flag as i32);
   mov eax, DWORD PTR [rbp-32]
   mov DWORD PTR [rbp-8], eax
   movzx esi, BYTE PTR [rbp-28]
+  mov edi, esi
   mov eax, DWORD PTR [rbp-8]
-  add eax, esi
+  add eax, edi
   add rsp, 48
   pop rbp
   ret

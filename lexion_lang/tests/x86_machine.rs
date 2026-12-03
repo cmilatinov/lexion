@@ -26,6 +26,11 @@ fn compile_machine_code(fixture: &str) -> X86MachineCode {
     TypeChecker::new((source, &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, _) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -51,6 +56,11 @@ fn compile_machine_code_error(fixture: &str) -> Vec<String> {
     TypeChecker::new((source, &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, _) = CodeGeneratorTac::new((&ast, &mut symbols, &types))

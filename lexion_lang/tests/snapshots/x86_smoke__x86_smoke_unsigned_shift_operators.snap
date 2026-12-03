@@ -10,13 +10,18 @@ main:
 # fn main() -> u32 {
   push rbp
   mov rbp, rsp
-#     let value: u32 = ~0;
+  sub rsp, 16
+#     let value = ~0 as u32;
   mov eax, 0
   not eax
   mov edi, eax
-#     return value >> 1;
   mov eax, edi
-  mov ecx, 1
+  mov DWORD PTR [rbp-8], eax
+#     return value >> (1 as u32);
+  mov edi, 1
+  mov eax, DWORD PTR [rbp-8]
+  mov ecx, edi
   shr eax, cl
+  add rsp, 16
   pop rbp
   ret

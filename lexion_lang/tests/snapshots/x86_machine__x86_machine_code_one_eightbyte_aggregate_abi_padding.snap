@@ -8,7 +8,7 @@ adjust=0x0000
 main=0x0064
 
 bytes:
-55 48 89 E5 48 83 EC 20 57 8B 04 24 89 45 E4 8B 44 24 04 89 45 E8 48 83 C4 08 8B 45 E4 89 45 F4 8B 45 F4 05 01 00 00 00 89 45 F0 8B 45 F0 89 45 F8 0F B6 45 E8 89 45 EC 8B 45 EC 88 45 FC 48 83 EC 08 48 31 C0 48 89 04 24 8B 45 F8 89 04 24 0F B6 45 FC 88 44 24 04 48 8B 04 24 48 83 C4 08 48 89 EC 5D C3 55 48 89 E5 48 83 EC 30 B8 03 00 00 00 89 45 F8 B8 01 00 00 00 88 45 FC 8B 45 F8 89 45 D4 8B 45 FC 89 45 D8 48 83 EC 08 48 31 C0 48 89 04 24 8B 45 D4 89 04 24 0F B6 45 D8 88 44 24 04 48 8B 3C 24 48 83 C4 08 E8 52 FF FF FF 50 8B 04 24 89 45 F0 8B 44 24 04 89 45 F4 48 83 C4 08 8B 45 F0 89 45 DC 8B 45 F4 89 45 E0 8B 45 DC 89 45 EC 0F B6 45 E0 89 45 E8 8B 45 EC 03 45 E8 89 45 E4 8B 45 E4 48 89 EC 5D C3
+55 48 89 E5 48 83 EC 20 57 8B 04 24 89 45 E4 8B 44 24 04 89 45 E8 48 83 C4 08 8B 45 E4 89 45 F4 8B 45 F4 05 01 00 00 00 89 45 F0 8B 45 F0 89 45 F8 0F B6 45 E8 89 45 EC 8B 45 EC 88 45 FC 48 83 EC 08 48 31 C0 48 89 04 24 8B 45 F8 89 04 24 0F B6 45 FC 88 44 24 04 48 8B 04 24 48 83 C4 08 48 89 EC 5D C3 55 48 89 E5 48 83 EC 30 B8 03 00 00 00 89 45 F8 B8 01 00 00 00 88 45 FC 8B 45 F8 89 45 D0 8B 45 FC 89 45 D4 48 83 EC 08 48 31 C0 48 89 04 24 8B 45 D0 89 04 24 0F B6 45 D4 88 44 24 04 48 8B 3C 24 48 83 C4 08 E8 52 FF FF FF 50 8B 04 24 89 45 F0 8B 44 24 04 89 45 F4 48 83 C4 08 8B 45 F0 89 45 D8 8B 45 F4 89 45 DC 8B 45 D8 89 45 EC 0F B6 45 DC 89 45 E8 8B 45 E8 89 45 E4 8B 45 EC 03 45 E4 89 45 E0 8B 45 E0 48 89 EC 5D C3
 
 disassembly:
 adjust:
@@ -53,15 +53,15 @@ main:
 0074: mov eax,1
 0079: mov [rbp-4],al
 007C: mov eax,[rbp-8]
-007F: mov [rbp-2Ch],eax
+007F: mov [rbp-30h],eax
 0082: mov eax,[rbp-4]
-0085: mov [rbp-28h],eax
+0085: mov [rbp-2Ch],eax
 0088: sub rsp,8
 008C: xor rax,rax
 008F: mov [rsp],rax
-0093: mov eax,[rbp-2Ch]
+0093: mov eax,[rbp-30h]
 0096: mov [rsp],eax
-0099: movzx eax,byte ptr [rbp-28h]
+0099: movzx eax,byte ptr [rbp-2Ch]
 009D: mov [rsp+4],al
 00A1: mov rdi,[rsp]
 00A5: add rsp,8
@@ -73,17 +73,19 @@ main:
 00B9: mov [rbp-0Ch],eax
 00BC: add rsp,8
 00C0: mov eax,[rbp-10h]
-00C3: mov [rbp-24h],eax
+00C3: mov [rbp-28h],eax
 00C6: mov eax,[rbp-0Ch]
-00C9: mov [rbp-20h],eax
-00CC: mov eax,[rbp-24h]
+00C9: mov [rbp-24h],eax
+00CC: mov eax,[rbp-28h]
 00CF: mov [rbp-14h],eax
-00D2: movzx eax,byte ptr [rbp-20h]
+00D2: movzx eax,byte ptr [rbp-24h]
 00D6: mov [rbp-18h],eax
-00D9: mov eax,[rbp-14h]
-00DC: add eax,[rbp-18h]
-00DF: mov [rbp-1Ch],eax
-00E2: mov eax,[rbp-1Ch]
-00E5: mov rsp,rbp
-00E8: pop rbp
-00E9: ret
+00D9: mov eax,[rbp-18h]
+00DC: mov [rbp-1Ch],eax
+00DF: mov eax,[rbp-14h]
+00E2: add eax,[rbp-1Ch]
+00E5: mov [rbp-20h],eax
+00E8: mov eax,[rbp-20h]
+00EB: mov rsp,rbp
+00EE: pop rbp
+00EF: ret

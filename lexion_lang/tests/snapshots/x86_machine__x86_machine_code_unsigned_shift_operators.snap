@@ -7,23 +7,27 @@ symbols:
 main=0x0000
 
 bytes:
-55 48 89 E5 48 83 EC 10 B8 00 00 00 00 F7 D0 89 45 FC 8B 45 FC 89 45 F4 8B 45 F4 B9 01 00 00 00 D3 E8 89 45 F8 8B 45 F8 48 89 EC 5D C3
+55 48 89 E5 48 83 EC 20 B8 00 00 00 00 F7 D0 89 45 FC 8B 45 FC 89 45 F8 8B 45 F8 89 45 EC B8 01 00 00 00 89 45 F4 8B 45 EC 8B 4D F4 D3 E8 89 45 F0 8B 45 F0 48 89 EC 5D C3
 
 disassembly:
 main:
 0000: push rbp
 0001: mov rbp,rsp
-0004: sub rsp,10h
+0004: sub rsp,20h
 0008: mov eax,0
 000D: not eax
 000F: mov [rbp-4],eax
 0012: mov eax,[rbp-4]
-0015: mov [rbp-0Ch],eax
-0018: mov eax,[rbp-0Ch]
-001B: mov ecx,1
-0020: shr eax,cl
-0022: mov [rbp-8],eax
-0025: mov eax,[rbp-8]
-0028: mov rsp,rbp
-002B: pop rbp
-002C: ret
+0015: mov [rbp-8],eax
+0018: mov eax,[rbp-8]
+001B: mov [rbp-14h],eax
+001E: mov eax,1
+0023: mov [rbp-0Ch],eax
+0026: mov eax,[rbp-14h]
+0029: mov ecx,[rbp-0Ch]
+002C: shr eax,cl
+002E: mov [rbp-10h],eax
+0031: mov eax,[rbp-10h]
+0034: mov rsp,rbp
+0037: pop rbp
+0038: ret
