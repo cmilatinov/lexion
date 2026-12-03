@@ -17,7 +17,7 @@ on = ["commit", "validate"]
 
 [[check]]
 name = "tests"
-run = ["cargo", "test", "--workspace"]
+run = ["wsl.exe", "-e", "bash", "scripts/wsl-test.sh"]
 on = ["validate"]
 
 [tasks]
