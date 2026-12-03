@@ -427,6 +427,26 @@ fn x86_elf_float_cast_converts_u32_above_i32_max() {
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
+fn x86_elf_float_cast_saturates_i32() {
+    // 3e9 -> i32::MAX (1), -3e9 -> i32::MIN (2), NaN -> 0 (4).
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_saturate_signed.lex"),
+        Some(7)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_saturates_u32() {
+    // -1.0 -> 0 (1), 1e10 -> u32::MAX (2), NaN -> 0 (4).
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_saturate_unsigned.lex"),
+        Some(7)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
 fn x86_elf_reference_call_executable_runs_on_linux_x86_64() {
     assert_eq!(
         run_executable_fixture("backend/x86_reference_call.lex"),

@@ -1,0 +1,122 @@
+---
+source: lexion_lang/tests/x86_smoke.rs
+expression: "compile_x86(\"backend/x86_float_cast_saturate_signed.lex\")"
+snapshot_kind: text
+---
+.intel_syntax noprefix
+.text
+.global main
+main:
+# fn main() -> i32 {
+  push rbp
+  mov rbp, rsp
+  sub rsp, 32
+#     let zero: f32 = 0.0;
+  mov eax, 0x00000000
+  movd xmm0, eax
+  movss DWORD PTR [rbp-28], xmm0
+#     let nan = zero / zero;
+  movss xmm0, DWORD PTR [rbp-28]
+  divss xmm0, DWORD PTR [rbp-28]
+  movss DWORD PTR [rbp-12], xmm0
+  movss xmm0, DWORD PTR [rbp-12]
+  movss DWORD PTR [rbp-24], xmm0
+#     let high: f32 = 3000000000.0;
+  mov eax, 0x4F32D05E
+  movd xmm0, eax
+  movss DWORD PTR [rbp-16], xmm0
+#     let low: f32 = -3000000000.0;
+  mov eax, 0xCF32D05E
+  movd xmm0, eax
+  movss DWORD PTR [rbp-20], xmm0
+#     let max = high as i32;
+  movss xmm0, DWORD PTR [rbp-16]
+  cvttss2si eax, xmm0
+  mov ecx, 0x4F000000
+  movd xmm1, ecx
+  mov ecx, 0x7FFFFFFF
+  ucomiss xmm0, xmm1
+  cmovae eax, ecx
+  mov ecx, 0
+  ucomiss xmm0, xmm0
+  cmovp eax, ecx
+  mov edi, eax
+#     let min = low as i32;
+  movss xmm0, DWORD PTR [rbp-20]
+  cvttss2si eax, xmm0
+  mov ecx, 0x4F000000
+  movd xmm1, ecx
+  mov ecx, 0x7FFFFFFF
+  ucomiss xmm0, xmm1
+  cmovae eax, ecx
+  mov ecx, 0
+  ucomiss xmm0, xmm0
+  cmovp eax, ecx
+  mov esi, eax
+#     let from_nan = nan as i32;
+  movss xmm0, DWORD PTR [rbp-24]
+  cvttss2si eax, xmm0
+  mov ecx, 0x4F000000
+  movd xmm1, ecx
+  mov ecx, 0x7FFFFFFF
+  ucomiss xmm0, xmm1
+  cmovae eax, ecx
+  mov ecx, 0
+  ucomiss xmm0, xmm0
+  cmovp eax, ecx
+  mov edx, eax
+#     let max_ok = if max == 2147483647 { 1 } else { 0 };
+  mov eax, edi
+  cmp eax, 2147483647
+  sete al
+  movzx eax, al
+  cmp eax, 0
+  je $celse_1
+$cthen_1:
+  mov eax, 1
+  jmp $cend_1
+$celse_1:
+  mov eax, 0
+$cend_1:
+  mov edi, eax
+#     let min_ok = if min == -2147483647 - 1 { 2 } else { 0 };
+  mov eax, 2147483647
+  neg eax
+  mov ecx, eax
+  sub ecx, 1
+  mov eax, esi
+  cmp eax, ecx
+  sete al
+  movzx eax, al
+  cmp eax, 0
+  je $celse_2
+$cthen_2:
+  mov eax, 2
+  jmp $cend_2
+$celse_2:
+  mov eax, 0
+$cend_2:
+  mov esi, eax
+#     let nan_ok = if from_nan == 0 { 4 } else { 0 };
+  mov eax, edx
+  cmp eax, 0
+  sete al
+  movzx eax, al
+  cmp eax, 0
+  je $celse_3
+$cthen_3:
+  mov eax, 4
+  jmp $cend_3
+$celse_3:
+  mov eax, 0
+$cend_3:
+  mov edx, eax
+#     return max_ok + min_ok + nan_ok;
+  mov eax, edi
+  add eax, esi
+  mov DWORD PTR [rbp-8], eax
+  mov eax, DWORD PTR [rbp-8]
+  add eax, edx
+  add rsp, 32
+  pop rbp
+  ret

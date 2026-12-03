@@ -1,0 +1,13 @@
+---
+source: lexion_lang/tests/x86_smoke.rs
+expression: "compile_x86_error(\"backend/x86_unsupported_reference_cast.lex\").join(\"\\n\")"
+snapshot_kind: text
+---
+  x x86 backend does not support casts from `&i32` to `&u32` yet
+   ,-[tests/fixtures/backend/x86_unsupported_reference_cast.lex:4:20]
+ 3 |     let signed = &value;
+ 4 |     let unsigned = signed as &u32;
+   :                    ^^^^^^^|^^^^^^
+   :                           `-- here
+ 5 |     return 0;
+   `----

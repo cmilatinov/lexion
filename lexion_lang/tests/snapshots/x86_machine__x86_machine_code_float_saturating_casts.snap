@@ -1,0 +1,135 @@
+---
+source: lexion_lang/tests/x86_machine.rs
+expression: machine_snapshot(&code)
+snapshot_kind: text
+---
+symbols:
+main=0x0000
+
+bytes:
+55 48 89 E5 48 83 EC 70 B8 00 00 00 00 66 0F 6E C0 F3 0F 11 45 94 F3 0F 10 45 94 F3 0F 5E 45 94 F3 0F 11 45 FC F3 0F 10 45 FC F3 0F 11 45 A4 B8 00 00 80 BF 66 0F 6E C0 F3 0F 11 45 9C B8 F9 02 15 50 66 0F 6E C0 F3 0F 11 45 B0 B8 00 00 00 00 F7 D0 89 45 DC 8B 45 DC 89 45 D8 8B 45 D8 89 45 A8 F3 0F 10 45 9C F3 48 0F 2C C0 31 C9 48 85 C0 48 0F 48 C1 B9 00 00 80 4F 66 0F 6E C9 B9 FF FF FF FF 0F 2E C1 0F 43 C1 89 45 D4 8B 45 D4 89 45 B4 F3 0F 10 45 B0 F3 48 0F 2C C0 31 C9 48 85 C0 48 0F 48 C1 B9 00 00 80 4F 66 0F 6E C9 B9 FF FF FF FF 0F 2E C1 0F 43 C1 89 45 D0 8B 45 D0 89 45 BC F3 0F 10 45 A4 F3 48 0F 2C C0 31 C9 48 85 C0 48 0F 48 C1 B9 00 00 80 4F 66 0F 6E C9 B9 FF FF FF FF 0F 2E C1 0F 43 C1 89 45 CC 8B 45 CC 89 45 B8 B8 00 00 00 00 89 45 C4 8B 45 B4 3B 45 C4 0F 94 C0 0F B6 C0 89 45 C0 B8 00 00 00 00 3B 45 C0 74 0A B8 01 00 00 00 89 45 C8 EB 08 B8 00 00 00 00 89 45 C8 8B 45 C8 89 45 98 8B 45 BC 3B 45 A8 0F 94 C0 0F B6 C0 89 45 F4 B8 00 00 00 00 3B 45 F4 74 0A B8 02 00 00 00 89 45 F8 EB 08 B8 00 00 00 00 89 45 F8 8B 45 F8 89 45 AC B8 00 00 00 00 89 45 EC 8B 45 B8 3B 45 EC 0F 94 C0 0F B6 C0 89 45 E8 B8 00 00 00 00 3B 45 E8 74 0A B8 04 00 00 00 89 45 F0 EB 08 B8 00 00 00 00 89 45 F0 8B 45 F0 89 45 A0 8B 45 98 03 45 AC 89 45 E4 8B 45 E4 03 45 A0 89 45 E0 8B 45 E0 48 89 EC 5D C3
+
+disassembly:
+main:
+0000: push rbp
+0001: mov rbp,rsp
+0004: sub rsp,70h
+0008: mov eax,0
+000D: movd xmm0,eax
+0011: movss [rbp-6Ch],xmm0
+0016: movss xmm0,[rbp-6Ch]
+001B: divss xmm0,[rbp-6Ch]
+0020: movss [rbp-4],xmm0
+0025: movss xmm0,[rbp-4]
+002A: movss [rbp-5Ch],xmm0
+002F: mov eax,0BF800000h
+0034: movd xmm0,eax
+0038: movss [rbp-64h],xmm0
+003D: mov eax,501502F9h
+0042: movd xmm0,eax
+0046: movss [rbp-50h],xmm0
+004B: mov eax,0
+0050: not eax
+0052: mov [rbp-24h],eax
+0055: mov eax,[rbp-24h]
+0058: mov [rbp-28h],eax
+005B: mov eax,[rbp-28h]
+005E: mov [rbp-58h],eax
+0061: movss xmm0,[rbp-64h]
+0066: cvttss2si rax,xmm0
+006B: xor ecx,ecx
+006D: test rax,rax
+0070: cmovs rax,rcx
+0074: mov ecx,4F800000h
+0079: movd xmm1,ecx
+007D: mov ecx,0FFFFFFFFh
+0082: ucomiss xmm0,xmm1
+0085: cmovae eax,ecx
+0088: mov [rbp-2Ch],eax
+008B: mov eax,[rbp-2Ch]
+008E: mov [rbp-4Ch],eax
+0091: movss xmm0,[rbp-50h]
+0096: cvttss2si rax,xmm0
+009B: xor ecx,ecx
+009D: test rax,rax
+00A0: cmovs rax,rcx
+00A4: mov ecx,4F800000h
+00A9: movd xmm1,ecx
+00AD: mov ecx,0FFFFFFFFh
+00B2: ucomiss xmm0,xmm1
+00B5: cmovae eax,ecx
+00B8: mov [rbp-30h],eax
+00BB: mov eax,[rbp-30h]
+00BE: mov [rbp-44h],eax
+00C1: movss xmm0,[rbp-5Ch]
+00C6: cvttss2si rax,xmm0
+00CB: xor ecx,ecx
+00CD: test rax,rax
+00D0: cmovs rax,rcx
+00D4: mov ecx,4F800000h
+00D9: movd xmm1,ecx
+00DD: mov ecx,0FFFFFFFFh
+00E2: ucomiss xmm0,xmm1
+00E5: cmovae eax,ecx
+00E8: mov [rbp-34h],eax
+00EB: mov eax,[rbp-34h]
+00EE: mov [rbp-48h],eax
+00F1: mov eax,0
+00F6: mov [rbp-3Ch],eax
+00F9: mov eax,[rbp-4Ch]
+00FC: cmp eax,[rbp-3Ch]
+00FF: sete al
+0102: movzx eax,al
+0105: mov [rbp-40h],eax
+0108: mov eax,0
+010D: cmp eax,[rbp-40h]
+0110: je short 000000000000011Ch
+0112: mov eax,1
+0117: mov [rbp-38h],eax
+011A: jmp short 0000000000000124h
+011C: mov eax,0
+0121: mov [rbp-38h],eax
+0124: mov eax,[rbp-38h]
+0127: mov [rbp-68h],eax
+012A: mov eax,[rbp-44h]
+012D: cmp eax,[rbp-58h]
+0130: sete al
+0133: movzx eax,al
+0136: mov [rbp-0Ch],eax
+0139: mov eax,0
+013E: cmp eax,[rbp-0Ch]
+0141: je short 000000000000014Dh
+0143: mov eax,2
+0148: mov [rbp-8],eax
+014B: jmp short 0000000000000155h
+014D: mov eax,0
+0152: mov [rbp-8],eax
+0155: mov eax,[rbp-8]
+0158: mov [rbp-54h],eax
+015B: mov eax,0
+0160: mov [rbp-14h],eax
+0163: mov eax,[rbp-48h]
+0166: cmp eax,[rbp-14h]
+0169: sete al
+016C: movzx eax,al
+016F: mov [rbp-18h],eax
+0172: mov eax,0
+0177: cmp eax,[rbp-18h]
+017A: je short 0000000000000186h
+017C: mov eax,4
+0181: mov [rbp-10h],eax
+0184: jmp short 000000000000018Eh
+0186: mov eax,0
+018B: mov [rbp-10h],eax
+018E: mov eax,[rbp-10h]
+0191: mov [rbp-60h],eax
+0194: mov eax,[rbp-68h]
+0197: add eax,[rbp-54h]
+019A: mov [rbp-1Ch],eax
+019D: mov eax,[rbp-1Ch]
+01A0: add eax,[rbp-60h]
+01A3: mov [rbp-20h],eax
+01A6: mov eax,[rbp-20h]
+01A9: mov rsp,rbp
+01AC: pop rbp
+01AD: ret

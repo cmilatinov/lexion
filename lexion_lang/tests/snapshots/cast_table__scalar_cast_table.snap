@@ -1,0 +1,30 @@
+---
+source: lexion_lang/tests/cast_table.rs
+expression: "lines.join(\"\\n\")"
+snapshot_kind: text
+---
+ i32 as i32  => reinterpret
+ i32 as u32  => reinterpret
+ i32 as f32  => int-to-float i32->f32
+ i32 as bool => to-bool i32
+ i32 as char => unsupported
+ u32 as i32  => reinterpret
+ u32 as u32  => reinterpret
+ u32 as f32  => int-to-float u32->f32
+ u32 as bool => to-bool u32
+ u32 as char => unsupported
+ f32 as i32  => float-to-int f32->i32 saturate
+ f32 as u32  => float-to-int f32->u32 saturate
+ f32 as f32  => reinterpret
+ f32 as bool => unsupported
+ f32 as char => unsupported
+bool as i32  => extend u8->i32
+bool as u32  => extend u8->u32
+bool as f32  => unsupported
+bool as bool => reinterpret
+bool as char => unsupported
+char as i32  => extend u8->i32
+char as u32  => extend u8->u32
+char as f32  => unsupported
+char as bool => unsupported
+char as char => reinterpret

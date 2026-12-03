@@ -7,7 +7,7 @@ symbols:
 main=0x0000
 
 bytes:
-55 48 89 E5 48 83 EC 20 B8 01 00 00 00 89 45 FC 8B 45 FC 89 45 E8 B8 02 00 00 00 3D 00 00 00 00 0F 95 C0 0F B6 C0 89 45 F8 8B 45 F8 89 45 EC 8B 45 EC 89 45 F4 8B 45 F4 89 45 E4 8B 45 E8 89 45 E0 8B 45 E0 03 45 E4 89 45 F0 8B 45 F0 48 89 EC 5D C3
+55 48 89 E5 48 83 EC 20 B8 01 00 00 00 0F B6 C0 89 45 FC 8B 45 FC 89 45 E8 B8 02 00 00 00 3D 00 00 00 00 0F 95 C0 0F B6 C0 89 45 F8 8B 45 F8 89 45 EC 8B 45 EC 0F B6 C0 89 45 F4 8B 45 F4 89 45 E4 8B 45 E8 89 45 E0 8B 45 E0 03 45 E4 89 45 F0 8B 45 F0 48 89 EC 5D C3
 
 disassembly:
 main:
@@ -15,26 +15,28 @@ main:
 0001: mov rbp,rsp
 0004: sub rsp,20h
 0008: mov eax,1
-000D: mov [rbp-4],eax
-0010: mov eax,[rbp-4]
-0013: mov [rbp-18h],eax
-0016: mov eax,2
-001B: cmp eax,0
-0020: setne al
-0023: movzx eax,al
-0026: mov [rbp-8],eax
-0029: mov eax,[rbp-8]
-002C: mov [rbp-14h],eax
-002F: mov eax,[rbp-14h]
-0032: mov [rbp-0Ch],eax
-0035: mov eax,[rbp-0Ch]
-0038: mov [rbp-1Ch],eax
-003B: mov eax,[rbp-18h]
-003E: mov [rbp-20h],eax
-0041: mov eax,[rbp-20h]
-0044: add eax,[rbp-1Ch]
-0047: mov [rbp-10h],eax
-004A: mov eax,[rbp-10h]
-004D: mov rsp,rbp
-0050: pop rbp
-0051: ret
+000D: movzx eax,al
+0010: mov [rbp-4],eax
+0013: mov eax,[rbp-4]
+0016: mov [rbp-18h],eax
+0019: mov eax,2
+001E: cmp eax,0
+0023: setne al
+0026: movzx eax,al
+0029: mov [rbp-8],eax
+002C: mov eax,[rbp-8]
+002F: mov [rbp-14h],eax
+0032: mov eax,[rbp-14h]
+0035: movzx eax,al
+0038: mov [rbp-0Ch],eax
+003B: mov eax,[rbp-0Ch]
+003E: mov [rbp-1Ch],eax
+0041: mov eax,[rbp-18h]
+0044: mov [rbp-20h],eax
+0047: mov eax,[rbp-20h]
+004A: add eax,[rbp-1Ch]
+004D: mov [rbp-10h],eax
+0050: mov eax,[rbp-10h]
+0053: mov rsp,rbp
+0056: pop rbp
+0057: ret

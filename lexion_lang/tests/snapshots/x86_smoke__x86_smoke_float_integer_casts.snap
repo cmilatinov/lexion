@@ -32,15 +32,41 @@ main:
   movss xmm0, DWORD PTR [rbp-16]
   movss DWORD PTR [rbp-24], xmm0
 #     let to_signed = from_signed as i32;
-  cvttss2si edi, DWORD PTR [rbp-20]
+  movss xmm0, DWORD PTR [rbp-20]
+  cvttss2si edi, xmm0
+  mov ecx, 0x4F000000
+  movd xmm1, ecx
+  mov ecx, 0x7FFFFFFF
+  ucomiss xmm0, xmm1
+  cmovae edi, ecx
+  mov ecx, 0
+  ucomiss xmm0, xmm0
+  cmovp edi, ecx
   mov esi, edi
 #     let to_unsigned = from_unsigned as u32;
-  cvttss2si rdi, DWORD PTR [rbp-24]
+  movss xmm0, DWORD PTR [rbp-24]
+  cvttss2si rdi, xmm0
+  mov ecx, 0
+  test rdi, rdi
+  cmovs rdi, rcx
+  mov ecx, 0x4F800000
+  movd xmm1, ecx
+  mov ecx, 0xFFFFFFFF
+  ucomiss xmm0, xmm1
+  cmovae edi, ecx
   mov edx, edi
 #     let literal = 2.75 as i32;
   mov edi, 0x40300000
   movd xmm0, edi
   cvttss2si edi, xmm0
+  mov ecx, 0x4F000000
+  movd xmm1, ecx
+  mov ecx, 0x7FFFFFFF
+  ucomiss xmm0, xmm1
+  cmovae edi, ecx
+  mov ecx, 0
+  ucomiss xmm0, xmm0
+  cmovp edi, ecx
   mov ecx, edi
 #     let exact = to_unsigned == unsigned;
   mov edi, edx

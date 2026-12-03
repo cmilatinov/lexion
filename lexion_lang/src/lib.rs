@@ -6,6 +6,7 @@ use std::str::FromStr;
 use thiserror::Error;
 
 pub mod ast;
+pub mod casts;
 pub mod compiler;
 pub mod diagnostic;
 pub mod generators;

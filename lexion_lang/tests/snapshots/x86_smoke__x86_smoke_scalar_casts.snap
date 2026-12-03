@@ -1,6 +1,7 @@
 ---
 source: lexion_lang/tests/x86_smoke.rs
 expression: "compile_x86(\"backend/x86_scalar_casts.lex\")"
+snapshot_kind: text
 ---
 .intel_syntax noprefix
 .text
@@ -12,6 +13,7 @@ main:
   sub rsp, 16
 #     let as_int = true as i32;
   mov eax, 1
+  movzx eax, al
   mov edi, eax
 #     let as_bool = 2 as bool;
   mov eax, 2
@@ -21,6 +23,7 @@ main:
   mov esi, eax
 #     let bool_int = as_bool as i32;
   mov eax, esi
+  movzx eax, al
   mov esi, eax
 #     let same = as_int as i32;
   mov eax, edi

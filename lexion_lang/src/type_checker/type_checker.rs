@@ -13,6 +13,7 @@ use crate::ast::{
     Lit, LitExpr, MemberExpr, OperatorExpr, ReturnStmt, Sourced, SourcedExpr, Stmt, StructDeclStmt,
     StructExpr, TupleExpr, TypedExpr, VarDecl, VarDeclStmt, WhileStmt,
 };
+use crate::casts;
 use crate::diagnostic::{DiagnosticConsumer, LexionDiagnosticError};
 use crate::operators;
 use crate::pipeline::PipelineStage;
@@ -332,10 +333,7 @@ impl<'a> TypeChecker<'a> {
             return None;
         };
 
-        if self.types.eq(from_ty, to_ty)
-            || (self.is_scalar_cast_type(from_ty) && self.is_scalar_cast_type(to_ty))
-            || (self.is_reference_type(from_ty) && self.is_reference_type(to_ty))
-        {
+        if casts::classify(self.types, from_ty, to_ty).is_ok() {
             Some(to_ty)
         } else {
             diag.error(LexionDiagnosticError {
@@ -355,26 +353,6 @@ impl<'a> TypeChecker<'a> {
         matches!(
             self.types.get(self.types.canonicalize(ty)),
             Some(Type::PrimitiveType(PrimitiveType::I32 | PrimitiveType::U32))
-        )
-    }
-
-    fn is_scalar_cast_type(&self, ty: Index) -> bool {
-        matches!(
-            self.types.get(self.types.canonicalize(ty)),
-            Some(Type::PrimitiveType(
-                PrimitiveType::U32
-                    | PrimitiveType::I32
-                    | PrimitiveType::F32
-                    | PrimitiveType::BOOL
-                    | PrimitiveType::CHAR
-            ))
-        )
-    }
-
-    fn is_reference_type(&self, ty: Index) -> bool {
-        matches!(
-            self.types.get(self.types.canonicalize(ty)),
-            Some(Type::RefType(_))
         )
     }
 

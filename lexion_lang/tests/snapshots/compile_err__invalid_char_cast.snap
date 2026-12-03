@@ -1,0 +1,13 @@
+---
+source: lexion_lang/tests/compile_err.rs
+expression: "errors.join(\"\\n\")"
+snapshot_kind: text
+---
+  x cannot cast type 'u32' to 'char'
+   ,-[tests/fixtures/errors/semantics/invalid_char_cast.lex:3:18]
+ 2 |     let code: u32 = 65 as u32;
+ 3 |     let letter = code as char;
+   :                  ^^^^^^|^^^^^
+   :                        `-- here
+ 4 | }
+   `----

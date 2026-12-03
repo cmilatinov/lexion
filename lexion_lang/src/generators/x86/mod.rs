@@ -1,6 +1,6 @@
 mod calling_convention;
+mod casts;
 mod elf;
-mod float_cast;
 mod machine_code;
 mod memory_layout;
 mod register_allocator;

@@ -61,6 +61,7 @@ Current patterns:
 - Operators are described by `OperatorTable` definitions or dynamic rules.
 - Expressions are checked recursively, then their inferred type is written to the AST.
 - Expected types are passed into checks for conditions, returns, variable initializers, and call arguments.
+- `as` casts are legal exactly when `casts::classify` returns a `CastClass`; backends lower casts from that class, so add new casts to the table rather than to a checker or backend.
 - Errors are emitted through `DiagnosticConsumer`.
 
 When extending the type checker:

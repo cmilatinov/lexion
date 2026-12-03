@@ -1,0 +1,13 @@
+---
+source: lexion_lang/tests/compile_err.rs
+expression: "errors.join(\"\\n\")"
+snapshot_kind: text
+---
+  x cannot cast type 'f32' to 'bool'
+   ,-[tests/fixtures/errors/semantics/invalid_float_bool_cast.lex:3:16]
+ 2 |     let value: f32 = 1.5;
+ 3 |     let flag = value as bool;
+   :                ^^^^^^|^^^^^^
+   :                      `-- here
+ 4 |     return 0;
+   `----
