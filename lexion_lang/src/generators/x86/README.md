@@ -13,6 +13,7 @@ registers in instruction selection.
 - Integer comparisons and equality producing boolean results.
 - Boolean literals and simple boolean values.
 - `f32` literals, copies, unary negation, arithmetic, and comparisons lowered with scalar SSE instructions.
+- `as` casts lowered from their `casts::CastClass` (`lower_cast` in each backend). Float-to-integer casts truncate with `cvttss2si` and saturate like Rust `as` (out of range clamps to `MIN`/`MAX`, NaN becomes zero); `u32` conversions use the 64-bit forms. `generators/x86/casts.rs` lists the classes the backends lower; reference casts remain diagnostics.
 - System V `f32` parameters, register arguments, and returns lowered through XMM0-XMM7; later arguments use stack slots.
 - Thin scalar references, including local borrow/dereference and System V parameters and returns.
 - Function prologue, epilogue, return values, and local stack slots.

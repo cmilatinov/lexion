@@ -61,6 +61,18 @@ fn test_invalid_cast() {
 }
 
 #[test]
+fn test_invalid_char_cast() {
+    let errors = common::assert_fails("errors/semantics/invalid_char_cast.lex");
+    insta::assert_snapshot!(errors.join("\n"));
+}
+
+#[test]
+fn test_invalid_float_bool_cast() {
+    let errors = common::assert_fails("errors/semantics/invalid_float_bool_cast.lex");
+    insta::assert_snapshot!(errors.join("\n"));
+}
+
+#[test]
 fn test_invalid_index_base() {
     let errors = common::assert_fails("errors/semantics/invalid_index_base.lex");
     insta::assert_snapshot!(errors.join("\n"));

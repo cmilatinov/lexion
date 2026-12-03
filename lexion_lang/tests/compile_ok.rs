@@ -75,6 +75,11 @@ fn test_control_flow_expression_typing() {
 }
 
 #[test]
+fn test_char_casts_to_integers() {
+    common::assert_compiles("semantics/char_casts.lex");
+}
+
+#[test]
 fn test_cast_expression_parses() {
     use lexion_lang::parser::ParserLexion;
     use lexion_lib::Parser;

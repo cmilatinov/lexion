@@ -10,5 +10,5 @@ fn adjust(flagged: Flagged) -> Flagged {
 fn main() -> i32 {
     let flagged = Flagged { value: 3, flag: true };
     let adjusted = adjust(flagged);
-    return adjusted.value + adjusted.flag;
+    return adjusted.value + (adjusted.flag as i32);
 }

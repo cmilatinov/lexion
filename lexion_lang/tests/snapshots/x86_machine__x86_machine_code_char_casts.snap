@@ -1,0 +1,44 @@
+---
+source: lexion_lang/tests/x86_machine.rs
+expression: machine_snapshot(&code)
+snapshot_kind: text
+---
+symbols:
+main=0x001C
+widen=0x0000
+
+bytes:
+55 48 89 E5 48 83 EC 10 89 7D F8 8B 45 F8 0F B6 C0 89 45 FC 8B 45 FC 48 89 EC 5D C3 55 48 89 E5 48 83 EC 20 89 7D EC 8B 45 EC 89 45 F4 8B 7D F4 E8 CB FF FF FF 89 45 FC 8B 45 FC 89 45 F0 8B 45 EC 0F B6 C0 89 45 F8 8B 45 F8 48 89 EC 5D C3
+
+disassembly:
+widen:
+0000: push rbp
+0001: mov rbp,rsp
+0004: sub rsp,10h
+0008: mov [rbp-8],edi
+000B: mov eax,[rbp-8]
+000E: movzx eax,al
+0011: mov [rbp-4],eax
+0014: mov eax,[rbp-4]
+0017: mov rsp,rbp
+001A: pop rbp
+001B: ret
+main:
+001C: push rbp
+001D: mov rbp,rsp
+0020: sub rsp,20h
+0024: mov [rbp-14h],edi
+0027: mov eax,[rbp-14h]
+002A: mov [rbp-0Ch],eax
+002D: mov edi,[rbp-0Ch]
+0030: call 0 <widen>
+0035: mov [rbp-4],eax
+0038: mov eax,[rbp-4]
+003B: mov [rbp-10h],eax
+003E: mov eax,[rbp-14h]
+0041: movzx eax,al
+0044: mov [rbp-8],eax
+0047: mov eax,[rbp-8]
+004A: mov rsp,rbp
+004D: pop rbp
+004E: ret

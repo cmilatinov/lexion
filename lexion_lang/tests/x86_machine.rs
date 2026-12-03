@@ -26,6 +26,11 @@ fn compile_machine_code(fixture: &str) -> X86MachineCode {
     TypeChecker::new((source, &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, _) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -51,6 +56,11 @@ fn compile_machine_code_error(fixture: &str) -> Vec<String> {
     TypeChecker::new((source, &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, _) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -201,6 +211,35 @@ fn x86_machine_code_scalar_casts() {
     let code = compile_machine_code("backend/x86_scalar_casts.lex");
 
     insta::assert_snapshot!(machine_snapshot(&code));
+}
+
+#[test]
+fn x86_machine_code_float_integer_casts() {
+    let code = compile_machine_code("backend/x86_float_casts.lex");
+
+    insta::assert_snapshot!(machine_snapshot(&code));
+}
+
+#[test]
+fn x86_machine_code_float_saturating_casts() {
+    let code = compile_machine_code("backend/x86_float_cast_saturate_unsigned.lex");
+
+    insta::assert_snapshot!(machine_snapshot(&code));
+}
+
+#[test]
+fn x86_machine_code_char_casts() {
+    let code = compile_machine_code("backend/x86_char_casts.lex");
+
+    insta::assert_snapshot!(machine_snapshot(&code));
+}
+
+#[test]
+fn x86_machine_code_reports_unsupported_reference_casts() {
+    insta::assert_snapshot!(compile_machine_code_error(
+        "backend/x86_unsupported_reference_cast.lex"
+    )
+    .join("\n"));
 }
 
 #[test]

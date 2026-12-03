@@ -27,6 +27,11 @@ fn compile_x86(fixture: &str) -> String {
     TypeChecker::new((source.clone(), &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, intervals) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -60,6 +65,11 @@ fn compile_x86_with_registers(fixture: &str, registers: Vec<Register>) -> String
     TypeChecker::new((source.clone(), &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, intervals) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -93,6 +103,11 @@ fn compile_x86_error(fixture: &str) -> Vec<String> {
     TypeChecker::new((source.clone(), &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, intervals) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -295,8 +310,25 @@ fn x86_smoke_aggregate_member_values() {
 }
 
 #[test]
-fn x86_reports_unsupported_float_casts() {
-    insta::assert_snapshot!(compile_x86_error("backend/x86_unsupported_float_cast.lex").join("\n"));
+fn x86_smoke_float_integer_casts() {
+    insta::assert_snapshot!(compile_x86("backend/x86_float_casts.lex"));
+}
+
+#[test]
+fn x86_smoke_float_saturating_casts() {
+    insta::assert_snapshot!(compile_x86("backend/x86_float_cast_saturate_signed.lex"));
+}
+
+#[test]
+fn x86_smoke_char_casts() {
+    insta::assert_snapshot!(compile_x86("backend/x86_char_casts.lex"));
+}
+
+#[test]
+fn x86_reports_unsupported_reference_casts() {
+    insta::assert_snapshot!(
+        compile_x86_error("backend/x86_unsupported_reference_cast.lex").join("\n")
+    );
 }
 
 #[test]

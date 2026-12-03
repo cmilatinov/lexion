@@ -1,11 +1,13 @@
 use crate::ast::types::{FunctionType, PrimitiveType, Type, TypeCollection};
 use crate::ast::Lit;
+use crate::casts::{CastClass, FloatRepr, IntRepr, Overflow};
 use crate::diagnostic::{DiagnosticConsumer, LexionDiagnosticError};
 use crate::generators::tac::instructions::{
     AssignmentInstruction, ConditionalJumpInstruction, ControlFlowGraph, FunctionCallInstruction,
     FunctionCallTarget, FunctionRange, Instruction, Operand, Place,
 };
 use crate::generators::x86::calling_convention::{CallingConvention, Location};
+use crate::generators::x86::casts::{lowered_cast, unsupported_cast_message};
 use crate::generators::x86::{Bitness, SizeAlign, X86Target};
 use crate::operators;
 use crate::pipeline::PipelineStage;
@@ -401,6 +403,9 @@ impl<'a> CodeGeneratorX86Machine<'a> {
         function: &str,
         inst: &AssignmentInstruction,
     ) -> Result<(), IcedError> {
+        if let Some(class) = self.cast_class(function, inst) {
+            return lower_cast(assembler, slots, inst, class);
+        }
         if self.assignment_uses_f32(function, inst) {
             return self.emit_float_assignment(assembler, slots, inst);
         }
@@ -418,12 +423,6 @@ impl<'a> CodeGeneratorX86Machine<'a> {
             (None, operators::BITWISE_NOT) => {
                 load_operand(assembler, slots, &inst.right, eax)?;
                 assembler.not(eax)?;
-            }
-            (None, operators::TYPE_CAST) if self.cast_target_is_bool(function, inst) => {
-                load_operand(assembler, slots, &inst.right, eax)?;
-                assembler.cmp(eax, 0)?;
-                assembler.setne(al)?;
-                assembler.movzx(eax, al)?;
             }
             (None, _) => {
                 load_operand(assembler, slots, &inst.right, eax)?;
@@ -524,9 +523,13 @@ impl<'a> CodeGeneratorX86Machine<'a> {
         }
     }
 
-    fn cast_target_is_bool(&self, function: &str, inst: &AssignmentInstruction) -> bool {
-        self.operand_type(function, &inst.target)
-            .is_some_and(|ty| is_bool_type(self.types, ty))
+    fn cast_class(&self, function: &str, inst: &AssignmentInstruction) -> Option<CastClass> {
+        if inst.left.is_some() || inst.operator != operators::TYPE_CAST {
+            return None;
+        }
+        let source = self.operand_type(function, &inst.right)?;
+        let target = self.operand_type(function, &inst.target)?;
+        lowered_cast(self.types, source, target)
     }
 
     fn emit_compare(
@@ -2369,27 +2372,12 @@ impl<'a> CodeGeneratorX86Machine<'a> {
         function: &str,
         inst: &AssignmentInstruction,
     ) -> Option<String> {
-        let Some(source_ty) = self.operand_type(function, &inst.right) else {
-            return Some(String::from(
-                "x86 machine-code backend does not support casts from unknown values yet",
-            ));
-        };
-        let Some(target_ty) = self.operand_type(function, &inst.target) else {
-            return Some(String::from(
-                "x86 machine-code backend does not support casts to unknown values yet",
-            ));
-        };
-        if is_integer_bool_scalar(self.types, source_ty)
-            && is_integer_bool_scalar(self.types, target_ty)
-        {
-            None
-        } else {
-            Some(format!(
-                "x86 machine-code backend does not support casts from `{}` to `{}` yet",
-                self.types.to_string_index(source_ty),
-                self.types.to_string_index(target_ty)
-            ))
-        }
+        unsupported_cast_message(
+            "x86 machine-code backend",
+            self.types,
+            self.operand_type(function, &inst.right),
+            self.operand_type(function, &inst.target),
+        )
     }
 
     fn operand_type(&self, function: &str, operand: &Operand) -> Option<Index> {
@@ -2568,6 +2556,154 @@ fn load_float_operand(
             unreachable!("f32 values must be literals, variables, or temporaries")
         }
     }
+}
+
+/// Lowers a cast from its [`CastClass`]. Values live in stack slots, so
+/// `rax`, `rcx`, `xmm0` and `xmm1` are free scratch registers here.
+fn lower_cast(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+    class: CastClass,
+) -> Result<(), IcedError> {
+    match class {
+        CastClass::Reinterpret => cast_reinterpret(assembler, slots, inst),
+        CastClass::Extend { from, .. } => cast_extend(assembler, slots, inst, from),
+        CastClass::Truncate { to } => cast_truncate(assembler, slots, inst, to),
+        CastClass::ToBool { .. } => cast_to_bool(assembler, slots, inst),
+        CastClass::IntToFloat { from, to } => cast_int_to_float(assembler, slots, inst, from, to),
+        CastClass::FloatToInt { from, to, overflow } => {
+            cast_float_to_int(assembler, slots, inst, from, to, overflow)
+        }
+        CastClass::FloatToFloat { .. } => {
+            unreachable!("unsupported x86 casts are diagnosed before emission")
+        }
+    }
+}
+
+fn cast_reinterpret(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+) -> Result<(), IcedError> {
+    load_operand(assembler, slots, &inst.right, eax)?;
+    store_operand(assembler, slots, &inst.target, eax)
+}
+
+fn cast_extend(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+    from: IntRepr,
+) -> Result<(), IcedError> {
+    load_operand(assembler, slots, &inst.right, eax)?;
+    extend_low_bits(assembler, from)?;
+    store_operand(assembler, slots, &inst.target, eax)
+}
+
+fn cast_truncate(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+    to: IntRepr,
+) -> Result<(), IcedError> {
+    // A 32-bit load already keeps the low bits; narrower targets re-extend them.
+    load_operand(assembler, slots, &inst.right, eax)?;
+    extend_low_bits(assembler, to)?;
+    store_operand(assembler, slots, &inst.target, eax)
+}
+
+/// Sign- or zero-extends the low `repr.bits` of `eax` to 32 bits.
+fn extend_low_bits(assembler: &mut CodeAssembler, repr: IntRepr) -> Result<(), IcedError> {
+    match (repr.bits, repr.signed) {
+        (8, false) => assembler.movzx(eax, al),
+        (8, true) => assembler.movsx(eax, al),
+        _ => Ok(()),
+    }
+}
+
+fn cast_to_bool(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+) -> Result<(), IcedError> {
+    load_operand(assembler, slots, &inst.right, eax)?;
+    assembler.cmp(eax, 0)?;
+    assembler.setne(al)?;
+    assembler.movzx(eax, al)?;
+    store_operand(assembler, slots, &inst.target, eax)
+}
+
+/// `cvtsi2ss` from the 32-bit register for signed sources; unsigned sources
+/// use the 64-bit form, since the 32-bit load zero-extends into `rax`.
+fn cast_int_to_float(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+    from: IntRepr,
+    to: FloatRepr,
+) -> Result<(), IcedError> {
+    debug_assert_eq!(to.bits, 32, "f64 targets would use cvtsi2sd");
+    load_operand(assembler, slots, &inst.right, eax)?;
+    if !from.signed || from.bits == 64 {
+        assembler.cvtsi2ss(xmm0, rax)?;
+    } else {
+        assembler.cvtsi2ss(xmm0, eax)?;
+    }
+    store_float_operand(assembler, slots, &inst.target, xmm0)
+}
+
+/// `cvttss2si` truncates toward zero. Signed targets convert at their width;
+/// unsigned targets convert through 64 bits and keep the low half. With
+/// [`Overflow::Saturate`] the result is then clamped to the target range and
+/// NaN becomes zero.
+fn cast_float_to_int(
+    assembler: &mut CodeAssembler,
+    slots: &BTreeMap<String, usize>,
+    inst: &AssignmentInstruction,
+    from: FloatRepr,
+    to: IntRepr,
+    overflow: Overflow,
+) -> Result<(), IcedError> {
+    debug_assert_eq!(from.bits, 32, "f64 sources would use cvttsd2si");
+    load_float_operand(assembler, slots, &inst.right, xmm0)?;
+    if to.signed {
+        assembler.cvttss2si(eax, xmm0)?;
+    } else {
+        assembler.cvttss2si(rax, xmm0)?;
+    }
+    if overflow == Overflow::Saturate {
+        let (upper_bound, max) = saturation_bounds(to);
+        if !to.signed {
+            // Negative values, NaN and values >= 2^63 all convert negative.
+            assembler.xor(ecx, ecx)?;
+            assembler.test(rax, rax)?;
+            assembler.cmovs(rax, rcx)?;
+        }
+        // Values >= 2^(bits - signed) clamp to MAX; NaN is unordered, so it
+        // never satisfies `ae`.
+        assembler.mov(ecx, upper_bound as i32)?;
+        assembler.movd(xmm1, ecx)?;
+        assembler.mov(ecx, max)?;
+        assembler.ucomiss(xmm0, xmm1)?;
+        assembler.cmovae(eax, ecx)?;
+        if to.signed {
+            // Negative overflow and NaN both convert to MIN; NaN becomes zero.
+            assembler.mov(ecx, 0)?;
+            assembler.ucomiss(xmm0, xmm0)?;
+            assembler.cmovp(eax, ecx)?;
+        }
+    }
+    store_operand(assembler, slots, &inst.target, eax)
+}
+
+/// The `f32` bit pattern of the first out-of-range value above `to`, and
+/// `to`'s maximum as a 32-bit immediate.
+fn saturation_bounds(to: IntRepr) -> (u32, i32) {
+    let value_bits = to.bits - u8::from(to.signed);
+    let upper_bound = (1u64 << value_bits) as f32;
+    let max = (1u64 << value_bits) - 1;
+    (upper_bound.to_bits(), max as u32 as i32)
 }
 
 fn store_operand(
@@ -3196,26 +3332,10 @@ fn float_assignment_supported(inst: &AssignmentInstruction) -> bool {
     )
 }
 
-fn is_bool_type(types: &TypeCollection, ty: Index) -> bool {
-    matches!(
-        types.get(types.canonicalize(ty)),
-        Some(Type::PrimitiveType(PrimitiveType::BOOL))
-    )
-}
-
 fn is_f32_type(types: &TypeCollection, ty: Index) -> bool {
     matches!(
         types.get(types.canonicalize(ty)),
         Some(Type::PrimitiveType(PrimitiveType::F32))
-    )
-}
-
-fn is_integer_bool_scalar(types: &TypeCollection, ty: Index) -> bool {
-    matches!(
-        types.get(types.canonicalize(ty)),
-        Some(Type::PrimitiveType(
-            PrimitiveType::BOOL | PrimitiveType::I32 | PrimitiveType::U32
-        ))
     )
 }
 

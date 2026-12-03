@@ -27,6 +27,11 @@ fn compile_elf(fixture: &str) -> X86ElfExecutable {
     TypeChecker::new((source, &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, _) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -52,6 +57,11 @@ fn compile_elf_error(fixture: &str) -> Vec<String> {
     TypeChecker::new((source, &mut symbols, &mut types))
         .exec(&mut diagnostics, &mut ast)
         .unwrap_or_else(|| panic!("{}", diagnostics_string(&diagnostics)));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        diagnostics_string(&diagnostics)
+    );
     types.compute_memory_layouts::<CMemoryLayoutBuilder>(Bitness::_64);
 
     let (cfg, _) = CodeGeneratorTac::new((&ast, &mut symbols, &types))
@@ -312,9 +322,20 @@ fn run_executable_fixture(fixture: &str) -> Option<i32> {
             .permissions();
         permissions.set_mode(0o755);
         std::fs::set_permissions(&path, permissions).expect("failed to chmod executable");
-        Command::new(&path)
-            .spawn()
-            .expect("failed to run executable")
+        // CI still occasionally reports ETXTBSY right after the write, so
+        // retry briefly before treating it as a failure.
+        let mut attempts = 0;
+        loop {
+            match Command::new(&path).spawn() {
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 =>
+                {
+                    attempts += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                result => break result.expect("failed to run executable"),
+            }
+        }
     };
     let status = child.wait().expect("failed to wait for executable");
     let _ = std::fs::remove_file(&path);
@@ -373,6 +394,65 @@ fn x86_elf_f32_function_call_executable_runs_on_linux_x86_64() {
     assert_eq!(
         run_executable_fixture("backend/x86_f32_function_calls.lex"),
         Some(0)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_integer_casts_run_on_linux_x86_64() {
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_casts.lex"),
+        Some(9)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_truncates_positive_values_toward_zero() {
+    // 7.9 -> 7 and 2.75 -> 2; rounding to nearest would give 11.
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_truncate_positive.lex"),
+        Some(9)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_truncates_negative_values_toward_zero() {
+    // -7.9 -> -7 and -12.5 -> -12; flooring would give 9, rounding to nearest 10.
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_truncate_negative.lex"),
+        Some(11)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_converts_u32_above_i32_max() {
+    // 3_000_000_000 must widen to a positive f32 and narrow back exactly.
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_unsigned.lex"),
+        Some(42)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_saturates_i32() {
+    // 3e9 -> i32::MAX (1), -3e9 -> i32::MIN (2), NaN -> 0 (4).
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_saturate_signed.lex"),
+        Some(7)
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn x86_elf_float_cast_saturates_u32() {
+    // -1.0 -> 0 (1), 1e10 -> u32::MAX (2), NaN -> 0 (4).
+    assert_eq!(
+        run_executable_fixture("backend/x86_float_cast_saturate_unsigned.lex"),
+        Some(7)
     );
 }
 

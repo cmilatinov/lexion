@@ -1,5 +1,6 @@
 use crate::ast::types::{FunctionType, PrimitiveType, Type, TypeCollection};
 use crate::ast::Lit;
+use crate::casts::{CastClass, FloatRepr, IntRepr, Overflow};
 use crate::diagnostic::{DiagnosticConsumer, LexionDiagnosticError};
 use crate::generators::tac::instructions::{
     AssignmentInstruction, BaseInstruction, BorrowInstruction, CodeLocation,
@@ -8,6 +9,7 @@ use crate::generators::tac::instructions::{
     StoreInstruction,
 };
 use crate::generators::x86::calling_convention::{CallingConvention, Location};
+use crate::generators::x86::casts::{lowered_cast, unsupported_cast_message};
 use crate::generators::x86::{
     AbiLocationRole, AssignedLivenessInterval, Bitness, SizeAlign, StackOffset, X86Target,
 };
@@ -1336,27 +1338,12 @@ impl<'a> CodeGeneratorX86<'a> {
         function: &str,
         inst: &AssignmentInstruction,
     ) -> Option<String> {
-        let Some(source_ty) = self.operand_type(function, &inst.right) else {
-            return Some(String::from(
-                "x86 backend does not support casts from unknown values yet",
-            ));
-        };
-        let Some(target_ty) = self.operand_type(function, &inst.target) else {
-            return Some(String::from(
-                "x86 backend does not support casts to unknown values yet",
-            ));
-        };
-        if is_integer_bool_scalar(self.types, source_ty)
-            && is_integer_bool_scalar(self.types, target_ty)
-        {
-            None
-        } else {
-            Some(format!(
-                "x86 backend does not support casts from `{}` to `{}` yet",
-                self.types.to_string_index(source_ty),
-                self.types.to_string_index(target_ty)
-            ))
-        }
+        unsupported_cast_message(
+            "x86 backend",
+            self.types,
+            self.operand_type(function, &inst.right),
+            self.operand_type(function, &inst.target),
+        )
     }
 
     fn unsupported_operand_message(&self, function: &str, operand: &Operand) -> Option<String> {
@@ -1701,6 +1688,10 @@ impl<'a> CodeGeneratorX86<'a> {
         location: CodeLocation,
         inst: &AssignmentInstruction,
     ) {
+        if let Some(class) = self.cast_class(function, inst) {
+            lower_cast(lines, frame, location, inst, class);
+            return;
+        }
         if self.assignment_uses_f32(function, inst) {
             self.emit_float_assignment(lines, frame, location, inst);
             return;
@@ -1723,12 +1714,6 @@ impl<'a> CodeGeneratorX86<'a> {
             (None, operators::BITWISE_NOT) => {
                 load_operand(lines, frame, location, &inst.right, target_register);
                 lines.push(format!("  not {}", register_name_32(target_register)));
-            }
-            (None, operators::TYPE_CAST) if self.cast_target_is_bool(function, inst) => {
-                load_operand(lines, frame, location, &inst.right, Register::RAX);
-                lines.push(String::from("  cmp eax, 0"));
-                lines.push(String::from("  setne al"));
-                lines.push(String::from("  movzx eax, al"));
             }
             (None, _) => {
                 load_operand(lines, frame, location, &inst.right, target_register);
@@ -1853,18 +1838,7 @@ impl<'a> CodeGeneratorX86<'a> {
                 unreachable!("unsupported x86 assignment operators are diagnosed before emission")
             }
         }
-        let result_register = match (inst.left.as_ref(), inst.operator) {
-            (None, operators::LOGICAL_NOT)
-            | (Some(_), operators::DIVIDE | operators::REMAINDER)
-            | (Some(_), operators::EQUALS | operators::NOT_EQUALS)
-            | (Some(_), operators::LESS | operators::LESS_EQUALS)
-            | (Some(_), operators::GREATER | operators::GREATER_EQUALS) => target_register,
-            (None, operators::TYPE_CAST) if self.cast_target_is_bool(function, inst) => {
-                Register::RAX
-            }
-            _ => target_register,
-        };
-        store_operand(lines, frame, location, &inst.target, result_register);
+        store_operand(lines, frame, location, &inst.target, target_register);
     }
 
     fn emit_float_assignment(
@@ -1927,9 +1901,13 @@ impl<'a> CodeGeneratorX86<'a> {
         }
     }
 
-    fn cast_target_is_bool(&self, function: &str, inst: &AssignmentInstruction) -> bool {
-        self.operand_type(function, &inst.target)
-            .is_some_and(|ty| is_bool_type(self.types, ty))
+    fn cast_class(&self, function: &str, inst: &AssignmentInstruction) -> Option<CastClass> {
+        if inst.left.is_some() || inst.operator != operators::TYPE_CAST {
+            return None;
+        }
+        let source = self.operand_type(function, &inst.right)?;
+        let target = self.operand_type(function, &inst.target)?;
+        lowered_cast(self.types, source, target)
     }
 
     fn emit_compare(
@@ -2759,26 +2737,10 @@ fn float_assignment_supported(inst: &AssignmentInstruction) -> bool {
     )
 }
 
-fn is_bool_type(types: &TypeCollection, ty: Index) -> bool {
-    matches!(
-        types.get(types.canonicalize(ty)),
-        Some(Type::PrimitiveType(PrimitiveType::BOOL))
-    )
-}
-
 fn is_f32_type(types: &TypeCollection, ty: Index) -> bool {
     matches!(
         types.get(types.canonicalize(ty)),
         Some(Type::PrimitiveType(PrimitiveType::F32))
-    )
-}
-
-fn is_integer_bool_scalar(types: &TypeCollection, ty: Index) -> bool {
-    matches!(
-        types.get(types.canonicalize(ty)),
-        Some(Type::PrimitiveType(
-            PrimitiveType::BOOL | PrimitiveType::I32 | PrimitiveType::U32
-        ))
     )
 }
 
@@ -3312,6 +3274,259 @@ fn store_operand(
         Register::RAX,
         MoveWidth::Bits32,
     );
+}
+
+/// Lowers a cast from its [`CastClass`].
+///
+/// Integer results are computed in the target's allocated register, or in
+/// `rax` (preserved while live) when the target is spilled.
+fn lower_cast(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+    class: CastClass,
+) {
+    match class {
+        CastClass::Reinterpret => cast_reinterpret(lines, frame, location, inst),
+        CastClass::Extend { from, .. } => cast_extend(lines, frame, location, inst, from),
+        CastClass::Truncate { to } => cast_truncate(lines, frame, location, inst, to),
+        CastClass::ToBool { .. } => cast_to_bool(lines, frame, location, inst),
+        CastClass::IntToFloat { from, to } => {
+            cast_int_to_float(lines, frame, location, inst, from, to)
+        }
+        CastClass::FloatToInt { from, to, overflow } => {
+            cast_float_to_int(lines, frame, location, inst, from, to, overflow)
+        }
+        CastClass::FloatToFloat { .. } => {
+            unreachable!("unsupported x86 casts are diagnosed before emission")
+        }
+    }
+}
+
+fn cast_result_register(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    target: &Operand,
+) -> (Register, bool) {
+    match operand_register(frame, location, target).filter(|register| !is_xmm_register(*register)) {
+        Some(register) => (register, false),
+        None => (
+            Register::RAX,
+            preserve_register(lines, frame, location, Register::RAX),
+        ),
+    }
+}
+
+fn finish_integer_cast(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    target: &Operand,
+    (register, preserved_rax): (Register, bool),
+) {
+    store_operand(lines, frame, location, target, register);
+    restore_register(lines, Register::RAX, preserved_rax);
+}
+
+fn cast_reinterpret(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+) {
+    let result = cast_result_register(lines, frame, location, &inst.target);
+    load_operand(lines, frame, location, &inst.right, result.0);
+    finish_integer_cast(lines, frame, location, &inst.target, result);
+}
+
+fn cast_extend(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+    from: IntRepr,
+) {
+    let result = cast_result_register(lines, frame, location, &inst.target);
+    load_operand(lines, frame, location, &inst.right, result.0);
+    extend_low_bits(lines, result.0, from);
+    finish_integer_cast(lines, frame, location, &inst.target, result);
+}
+
+fn cast_truncate(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+    to: IntRepr,
+) {
+    // A 32-bit load already keeps the low bits; narrower targets re-extend them.
+    let result = cast_result_register(lines, frame, location, &inst.target);
+    load_operand(lines, frame, location, &inst.right, result.0);
+    extend_low_bits(lines, result.0, to);
+    finish_integer_cast(lines, frame, location, &inst.target, result);
+}
+
+/// Sign- or zero-extends the low `repr.bits` of `register` to 32 bits.
+fn extend_low_bits(lines: &mut Vec<String>, register: Register, repr: IntRepr) {
+    if repr.bits == 8 {
+        let mnemonic = if repr.signed { "movsx" } else { "movzx" };
+        lines.push(format!(
+            "  {mnemonic} {}, {}",
+            register_name_32(register),
+            register_name_8(register)
+        ));
+    }
+}
+
+fn cast_to_bool(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+) {
+    let result = cast_result_register(lines, frame, location, &inst.target);
+    let register = result.0;
+    load_operand(lines, frame, location, &inst.right, register);
+    lines.push(format!("  cmp {}, 0", register_name_32(register)));
+    lines.push(format!("  setne {}", register_name_8(register)));
+    lines.push(format!(
+        "  movzx {}, {}",
+        register_name_32(register),
+        register_name_8(register)
+    ));
+    finish_integer_cast(lines, frame, location, &inst.target, result);
+}
+
+/// `cvtsi2ss` from the 32-bit register for signed sources. Unsigned sources
+/// are zero-extended with a 32-bit `mov` and use the 64-bit form. The source
+/// converts from its allocated register, or from `rax` (preserved while live).
+fn cast_int_to_float(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+    from: IntRepr,
+    to: FloatRepr,
+) {
+    debug_assert_eq!(to.bits, 32, "f64 targets would use cvtsi2sd");
+    let float_register = operand_register(frame, location, &inst.target)
+        .filter(|register| is_xmm_register(*register))
+        .unwrap_or(Register::XMM0);
+    let source_register = operand_register(frame, location, &inst.right)
+        .filter(|register| !is_xmm_register(*register));
+    let (integer_register, preserved_rax) = match source_register {
+        Some(register) => (register, false),
+        None => (
+            Register::RAX,
+            preserve_register(lines, frame, location, Register::RAX),
+        ),
+    };
+    load_operand(lines, frame, location, &inst.right, integer_register);
+    let source = if !from.signed || from.bits == 64 {
+        if source_register.is_some() {
+            lines.push(format!(
+                "  mov {0}, {0}",
+                register_name_32(integer_register)
+            ));
+        }
+        register_name(integer_register)
+    } else {
+        register_name_32(integer_register).to_string()
+    };
+    lines.push(format!(
+        "  cvtsi2ss {}, {source}",
+        register_name(float_register)
+    ));
+    restore_register(lines, Register::RAX, preserved_rax);
+    store_float_operand(lines, frame, location, &inst.target, float_register);
+}
+
+/// `cvttss2si` truncates toward zero. Signed targets convert at their width;
+/// unsigned targets convert through 64 bits and keep the low half. With
+/// [`Overflow::Saturate`] the result is then clamped with `cmov`s against a
+/// scratch register (`rcx`, or `rdx` when the result is in `rcx`), preserved
+/// while live, and NaN becomes zero.
+fn cast_float_to_int(
+    lines: &mut Vec<String>,
+    frame: &FrameLayout<'_>,
+    location: CodeLocation,
+    inst: &AssignmentInstruction,
+    from: FloatRepr,
+    to: IntRepr,
+    overflow: Overflow,
+) {
+    debug_assert_eq!(from.bits, 32, "f64 sources would use cvttsd2si");
+    let result = cast_result_register(lines, frame, location, &inst.target);
+    let register = result.0;
+    let source = match (&inst.right, operand_register(frame, location, &inst.right)) {
+        (_, Some(source)) if is_xmm_register(source) => source,
+        (Operand::Literal(Lit::Float(value)), _) => {
+            lines.push(format!(
+                "  mov {}, {}",
+                register_name_32(register),
+                float_literal_bits(*value)
+            ));
+            lines.push(format!("  movd xmm0, {}", register_name_32(register)));
+            Register::XMM0
+        }
+        (operand, _) => {
+            load_float_operand(lines, frame, location, operand, Register::XMM0);
+            Register::XMM0
+        }
+    };
+    let result_64 = register_name(register);
+    let result_32 = register_name_32(register);
+    let source_name = register_name(source);
+    let destination = if to.signed { &result_32 } else { &result_64 };
+    lines.push(format!("  cvttss2si {destination}, {source_name}"));
+    if overflow == Overflow::Saturate {
+        let scratch = if register == Register::RCX {
+            Register::RDX
+        } else {
+            Register::RCX
+        };
+        let preserved_scratch = preserve_register(lines, frame, location, scratch);
+        let scratch_64 = register_name(scratch);
+        let scratch_32 = register_name_32(scratch);
+        let bound = if source == Register::XMM1 {
+            "xmm0"
+        } else {
+            "xmm1"
+        };
+        let (upper_bound, max) = saturation_bounds(to);
+        if !to.signed {
+            // Negative values, NaN and values >= 2^63 all convert negative.
+            lines.push(format!("  mov {scratch_32}, 0"));
+            lines.push(format!("  test {result_64}, {result_64}"));
+            lines.push(format!("  cmovs {result_64}, {scratch_64}"));
+        }
+        // Values >= 2^(bits - signed) clamp to MAX; NaN is unordered, so it
+        // never satisfies `ae`.
+        lines.push(format!("  mov {scratch_32}, 0x{upper_bound:08X}"));
+        lines.push(format!("  movd {bound}, {scratch_32}"));
+        lines.push(format!("  mov {scratch_32}, 0x{max:08X}"));
+        lines.push(format!("  ucomiss {source_name}, {bound}"));
+        lines.push(format!("  cmovae {result_32}, {scratch_32}"));
+        if to.signed {
+            // Negative overflow and NaN both convert to MIN; NaN becomes zero.
+            lines.push(format!("  mov {scratch_32}, 0"));
+            lines.push(format!("  ucomiss {source_name}, {source_name}"));
+            lines.push(format!("  cmovp {result_32}, {scratch_32}"));
+        }
+        restore_register(lines, scratch, preserved_scratch);
+    }
+    finish_integer_cast(lines, frame, location, &inst.target, result);
+}
+
+/// The `f32` bit pattern of the first out-of-range value above `to`, and
+/// `to`'s maximum.
+fn saturation_bounds(to: IntRepr) -> (u32, u32) {
+    let value_bits = to.bits - u8::from(to.signed);
+    let upper_bound = (1u64 << value_bits) as f32;
+    let max = (1u64 << value_bits) - 1;
+    (upper_bound.to_bits(), max as u32)
 }
 
 fn store_float_operand(
