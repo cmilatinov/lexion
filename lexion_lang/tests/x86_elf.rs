@@ -322,9 +322,20 @@ fn run_executable_fixture(fixture: &str) -> Option<i32> {
             .permissions();
         permissions.set_mode(0o755);
         std::fs::set_permissions(&path, permissions).expect("failed to chmod executable");
-        Command::new(&path)
-            .spawn()
-            .expect("failed to run executable")
+        // CI still occasionally reports ETXTBSY right after the write, so
+        // retry briefly before treating it as a failure.
+        let mut attempts = 0;
+        loop {
+            match Command::new(&path).spawn() {
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 =>
+                {
+                    attempts += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                result => break result.expect("failed to run executable"),
+            }
+        }
     };
     let status = child.wait().expect("failed to wait for executable");
     let _ = std::fs::remove_file(&path);
