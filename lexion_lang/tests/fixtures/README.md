@@ -11,6 +11,8 @@ can add or update coverage without changing unrelated snapshots.
 - `control_flow/` - branch, loop, return, and CFG-facing source programs.
 - `backend/` - TAC, CFG, liveness, register allocation, and lowering fixtures.
 - `errors/semantics/` - semantic error fixtures with diagnostic snapshots.
+- `run/` - whole programs linked with `--emit exe` and run on Linux; each one's
+  exit code, stdout and stderr is snapshotted by `tests/run_fixtures.rs`.
 
 ## Naming
 

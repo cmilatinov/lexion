@@ -1,6 +1,8 @@
 use derived_deref::{Deref, DerefMut};
 use enumflags2::{bitflags, BitFlag, BitFlags};
 use lexion_lib::itertools::Itertools;
+use lexion_lib::miette;
+use lexion_lib::miette::Diagnostic;
 use std::fmt::Display;
 use std::str::FromStr;
 use thiserror::Error;
@@ -10,6 +12,7 @@ pub mod casts;
 pub mod compiler;
 pub mod diagnostic;
 pub mod generators;
+pub mod linker;
 pub mod operators;
 pub mod parser;
 pub mod pipeline;
@@ -122,7 +125,7 @@ impl Display for DumpFlags {
     }
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug, Error, Diagnostic)]
 pub enum CompilationError {
     #[error("{0}")]
     IO(std::io::Error),
@@ -130,4 +133,7 @@ pub enum CompilationError {
     OutputRequired,
     #[error("failed to compile source code")]
     CompilationFailed,
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Link(#[from] linker::LinkError),
 }

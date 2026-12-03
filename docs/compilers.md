@@ -150,6 +150,16 @@ Before emitting real machine code or assembly, make these contracts explicit:
 - How stack alignment is maintained.
 - How spills and temporaries map to stack locations.
 
+### Binary Outputs
+
+`--emit` selects the output after the x86 machine code is encoded:
+
+- `elf64`: a standalone static executable with a `_start`-style stub that calls `main` and exits with its result. It needs no toolchain.
+- `obj`: an ELF64 relocatable object (`ET_REL`). `.text` holds the functions and then the string literal data; each function is a global `STT_FUNC` symbol and each direct call is an `R_X86_64_PLT32` relocation in `.rela.text`. `main` is an ordinary function called by the C runtime, so a unit-returning `main` returns 0.
+- `exe`: the `obj` output linked by `$CC` (default `cc`) into `--output`; a missing compiler or failed link is reported with the linker's output.
+
+The machine-code encoder reports every direct call site as a relocation; the `elf64` writer keeps the resolved displacements, and the object writer zeroes them and emits the relocations.
+
 ## Diagnostics And Failure Behavior
 
 Compiler stages should stop cleanly when a previous stage failed. Avoid cascading panics after a diagnostic has already identified the user error. When possible, collect multiple diagnostics within a stage before returning `None`.

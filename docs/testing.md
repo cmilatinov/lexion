@@ -64,3 +64,13 @@ absent.
   executable under the temp directory and serialises write and spawn so
   parallel test threads never hit `ETXTBSY`.
 - Assert on the exit code, the only result a compiled program can report.
+
+## Run Fixtures
+
+`lexion_lang/tests/run_fixtures.rs` is a Linux-only test target that compiles
+every `lexion_lang/tests/fixtures/run/*.lex` through the CLI with
+`--emit exe` (linking with `$CC` or `cc`), runs the executable, and snapshots
+its exit code, stdout and stderr with `insta`. To add one, drop a `.lex` file
+in that directory, run the suite through WSL, and review the new
+`run_fixtures__run_fixture@<file>.snap`. Prefer a run fixture over
+`run_executable_fixture` for new behaviour, since it also covers program output.

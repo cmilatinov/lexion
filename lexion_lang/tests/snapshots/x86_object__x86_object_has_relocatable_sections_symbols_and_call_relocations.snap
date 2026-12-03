@@ -1,0 +1,26 @@
+---
+source: lexion_lang/tests/x86_object.rs
+expression: describe_object(&object)
+snapshot_kind: text
+---
+type=1 machine=62 entry=0 phnum=0 shnum=7 shstrndx=6
+
+sections:
+  [0]                  type=0 flags=0x0 size=0 link=0 info=0 align=0 entsize=0
+  [1] .text            type=1 flags=0x6 size=208 link=0 info=0 align=16 entsize=0
+  [2] .rela.text       type=4 flags=0x40 size=72 link=3 info=1 align=8 entsize=24
+  [3] .symtab          type=2 flags=0x0 size=96 link=4 info=1 align=8 entsize=24
+  [4] .strtab          type=3 flags=0x0 size=28 link=0 info=0 align=1 entsize=0
+  [5] .note.GNU-stack  type=1 flags=0x0 size=0 link=0 info=0 align=1 entsize=0
+  [6] .shstrtab        type=3 flags=0x0 size=60 link=0 info=0 align=1 entsize=0
+
+symbols:
+  [0]                  bind=0 type=0 shndx=0 value=0x0 size=0
+  [1] square           bind=1 type=2 shndx=1 value=0x0 size=29
+  [2] sum_of_squares   bind=1 type=2 shndx=1 value=0x1d size=105
+  [3] main             bind=1 type=2 shndx=1 value=0x86 size=74
+
+relocations (.rela.text):
+  offset=0x55 type=4 symbol=square addend=-4
+  offset=0x94 type=4 symbol=sum_of_squares addend=-4
+  offset=0xa7 type=4 symbol=square addend=-4
